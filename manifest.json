@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "name": "EPUB Layout",
+  "version": "0.1.0",
+  "description": "Margins, column spacing, line width and paragraph spacing for EPUBs in Zotero's reader.",
+  "applications": {
+    "zotero": {
+      "id": "epub-layout@local.zotero.plugins",
+      "update_url": "https://github.com/theochass/ZoteroEpubLayout/releases/latest/download/updates.json",
+      "strict_min_version": "10.0",
+      "strict_max_version": "10.*"
+    }
+  }
+}

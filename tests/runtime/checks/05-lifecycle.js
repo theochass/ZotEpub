@@ -5,6 +5,11 @@ let reader = await openBook();
 let view = viewOf(reader);
 let internal = reader._internalReader;
 await setMode(reader, "paginated", 1);
+await reset();
+// A place where both columns hold text.
+view.navigateToFirstPage();
+await settle();
+for (let i = 0; i < 2; i++) { view.navigateToNextPage(); await sleep(200); }
 await store({ side: 150, block: 80, gap: 100, width: 0 });
 let firstColumns = page => page.columns.filter(column => !column.startsWith("-")).slice(0, 2);
 
@@ -43,7 +48,7 @@ let resumed = await reopen();
 let reopened = measure(view);
 check("a book opened again is laid out with the settings", reopened.styled && reopened.side === "150px" && reopened.gap === "100px", reopened);
 same("with its columns in place", firstColumns(reopened), ["150+500", "750+500"]);
-await store(ORIGINAL);
+await reset();
 check("a setting changed after a book was closed still reaches the book that is open", !measure(view).styled, measure(view));
 view.navigate(Cu.cloneInto({ pageNumber: left }, reader._iframeWindow));
 await settle();
@@ -53,6 +58,10 @@ await store({ side: 150, block: 80, gap: 100, width: 0 });
 
 // The same book in a window of its own.
 let windows = () => Zotero.Reader._readers.filter(other => other._type === "epub" && other.constructor.name === "ReaderWindow");
+// While a reader opens, Zotero empties and reloads its record of reading positions, and a position saved
+// at that moment is refused with an error of Zotero's own. So the save that follows the change of settings
+// is left to finish before another reader is opened.
+await sleep(1500);
 await Zotero.Reader.open(reader.itemID, null, { openInWindow: true, allowDuplicate: true });
 await until(() => windows().some(other => viewOf(other)?.flow), 20000);
 await sleep(1000);
@@ -65,23 +74,43 @@ await store({ side: 160 });
 same("once that window is closed, the book in the tab still follows the settings", measure(view).side, "160px");
 await store({ side: 150 });
 
+// A book opened with a typeface of the plugin and an alignment already chosen.
+let running = "replaced-body p:not([class])";
+await store({ font: "bundled:literata", align: "start", leading: 140 });
+await until(() => look(view, running).font.includes("Literata"), 6000);
+view.navigateToFirstPage();
+await settle();
+await reopen();
+await until(() => look(view, running)?.font.includes("Literata"), 8000);
+await settle();
+let opened = [look(view, running), look(view, "replaced-body p.epigraph")];
+same("a book opened with a typeface and an alignment chosen gets them, and its centred text stays centred",
+  opened.map(text => [text.font, text.spacing, text.align]), [['"EPUB Layout Literata", "Literata", serif', 1.4, "start"], ['"EPUB Layout Literata", "Literata", serif', 1.4, "center"]]);
+
 // Switched off, the plugin leaves nothing behind.
 await popupOf(reader, true);
+let readerDocument = reader._iframeWindow.document;
+await until(() => faces(readerDocument).length === 6, 6000);
 let addon = await AddonManager.getAddonByID(PLUGIN_ID);
 await addon.disable();
 await settle();
 let off = measure(view);
 check("switched off, the plugin gives the page back to Zotero", !off.styled && !off.clipped && off.side === "40px", off);
-let readerDocument = reader._iframeWindow.document;
 check("and takes its controls out of the open popup", !readerDocument.getElementById("epub-layout-group") && !readerDocument.getElementById("epub-layout-ui"));
 check("as well as its rule for highlights", !view._iframeDocument.getElementById("annotation-overlay").shadowRoot.getElementById("epub-layout-style"));
+let afterwards = look(view, running);
+check("the text is Zotero's again: its typeface, its spacing, justified", !afterwards.font.includes("EPUB Layout") && afterwards.spacing > 1.45 && afterwards.align === "justify", afterwards);
+let marks = [...view._sectionRenderers].reduce((sum, renderer) => sum + renderer.container.querySelectorAll("[data-zel-align], [data-zel-par], [data-zel-mono]").length + (renderer.container.hasAttribute("data-zel-marked") ? 1 : 0), 0);
+same("no mark is left in the book, nor a typeface in its page or in the reader's", [marks, faces(view._iframeDocument), faces(readerDocument)], [0, [], []]);
 await addon.enable();
-await until(() => measure(view).styled, 8000);
+await until(() => measure(view).styled && look(view, running).font.includes("Literata"), 8000);
 await settle();
 let on = measure(view);
 check("switched on again, it lays out the book that is open", on.styled && on.side === "150px", on);
+same("with the typeface, the spacing and the alignment", [look(view, running).font, look(view, running).spacing, look(view, running).align, look(view, "replaced-body p.epigraph").align],
+  ['"EPUB Layout Literata", "Literata", serif', 1.4, "start", "center"]);
 check("and puts its controls back in the open popup", !!readerDocument.getElementById("epub-layout-group"));
 await popupOf(reader, false);
-await store(ORIGINAL);
+await reset();
 same("no error was logged", errors(), []);
 return results;

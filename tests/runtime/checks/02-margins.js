@@ -3,7 +3,7 @@ errors();
 let reader = await openBook();
 let view = viewOf(reader);
 await setMode(reader, "paginated", 1);
-await store(ORIGINAL);
+await reset();
 view.navigateToFirstPage();
 await settle();
 for (let i = 0; i < 4; i++) { view.navigateToNextPage(); await sleep(150); }
@@ -24,6 +24,10 @@ for (let i = 0; i < 12; i++) {
   lands.add(measure(view).columns.filter(column => !column.startsWith("-")).slice(0, 2).join(" | "));
 }
 same("twelve pages on, the columns still stand in the same place", [...lands].filter(land => land.includes("|")), ["150+500 | 750+500"]);
+// Back to where both columns hold text.
+view.navigateToFirstPage();
+await settle();
+for (let i = 0; i < 4; i++) { view.navigateToNextPage(); await sleep(150); }
 
 let place = measure(view).place;
 await store({ width: 26 });
@@ -52,7 +56,7 @@ check("highlights of the neighbouring page are cut out of the margin, 164 px fro
   cuts().length > 0 && cuts().every(style => /1236px/.test(style.clipPath) && /164px\)$/.test(style.clipPath)), cuts().map(style => style.clipPath));
 check("and highlights still blend with the text under them", cuts().some(style => style.mixBlendMode === "multiply"), cuts().map(style => style.mixBlendMode));
 
-await store(ORIGINAL);
+await reset();
 let back = measure(view);
 check("back at Zotero's values, the rules are taken away", !back.styled && !back.clipped, back);
 same("and Zotero's own layout is there again", [back.side, back.block, back.gap], ["40px", "40px", "60px"]);

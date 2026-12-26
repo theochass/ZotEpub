@@ -25,13 +25,16 @@ test("the stored defaults are Zotero's own values", () => {
 
 test("values are brought within their limits and onto their steps", () => {
   assert.deepEqual(Layout.normalize({ side: 127, block: -5, gap: 9999, width: 31, paragraphs: "spaced" }),
-    { side: 130, block: 0, gap: 300, width: 32, paragraphs: "spaced" });
+    { ...Layout.ORIGINAL, side: 130, block: 0, gap: 300, width: 32, paragraphs: "spaced" });
   assert.deepEqual(Layout.normalize({ side: "150", block: "80", gap: "100", width: "26" }),
-    { side: 150, block: 80, gap: 100, width: 26, paragraphs: "book" });
+    { ...Layout.ORIGINAL, side: 150, block: 80, gap: 100, width: 26 });
+  assert.deepEqual(Layout.normalize({ leading: 137, align: "justify", hyphens: "limited", font: "  Iowan   Old Style " }),
+    { ...Layout.ORIGINAL, leading: 135, align: "justify", hyphens: "limited", font: "Iowan Old Style" });
 });
 
 test("what cannot be read falls back on Zotero's value", () => {
   assert.deepEqual(Layout.normalize({ side: "wide", block: NaN, gap: undefined, width: null, paragraphs: "upside down" }), { ...Layout.ORIGINAL });
+  assert.deepEqual(Layout.normalize({ font: 12, leading: "tall", align: "middle", hyphens: true }), { ...Layout.ORIGINAL });
   assert.deepEqual(Layout.normalize("nonsense"), { ...Layout.ORIGINAL });
 });
 
@@ -56,7 +59,32 @@ test("every preset is a valid set of margins, and is recognised", () => {
     assert.equal("paragraphs" in preset, false);
   }
   assert.equal(Layout.presetOf(Layout.normalize({ side: 70 })), null);
-  assert.deepEqual({ ...Layout.PRESETS.original, paragraphs: "book" }, { ...Layout.ORIGINAL });
+  for (let [key, value] of Object.entries(Layout.PRESETS.original)) assert.equal(Layout.ORIGINAL[key], value, key);
+});
+
+test("every text preset is valid, is recognised, and leaves margins and paragraphs alone", () => {
+  for (let [name, preset] of Object.entries(Layout.TEXT_PRESETS)) {
+    let settings = Layout.normalize({ ...Layout.ORIGINAL, ...preset });
+    for (let key of Object.keys(preset)) assert.equal(settings[key], preset[key], `${name}.${key}`);
+    assert.equal(Layout.presetOf(settings, Layout.TEXT_PRESETS), name);
+    assert.equal(Layout.presetOf({ ...settings, paragraphs: "indented", side: 150 }, Layout.TEXT_PRESETS), name);
+    assert.deepEqual(Object.keys(preset).sort(), ["align", "font", "hyphens", "leading"]);
+  }
+  for (let [key, value] of Object.entries(Layout.TEXT_PRESETS.original)) assert.equal(Layout.ORIGINAL[key], value, key);
+  // What is advised: a typeface that comes with the plugin, and a line spacing typographers would sign.
+  let advised = Layout.TEXT_PRESETS.recommended;
+  assert.ok(Layout.fonts.bundled(advised.font));
+  assert.ok(advised.leading >= 120 && advised.leading <= 150);
+  assert.equal(Layout.presetOf(Layout.normalize({ font: "Charter" }), Layout.TEXT_PRESETS), null);
+});
+
+test("a line spacing of nothing leaves it to Zotero; any other is between 1 and 2", () => {
+  assert.equal(Layout.normalize({ leading: 0 }).leading, 0);
+  assert.equal(Layout.normalize({ leading: -20 }).leading, 0);
+  assert.equal(Layout.normalize({ leading: 40 }).leading, 100);
+  assert.equal(Layout.normalize({ leading: 500 }).leading, 200);
+  assert.equal(Layout.normalize({ leading: 142 }).leading, 140);
+  assert.equal(Layout.spacing(140), 1.4);
 });
 
 test("the rules carry the values, in whole pixels", () => {
@@ -78,12 +106,146 @@ test("without a line width none is named, so that Zotero's page width applies", 
 });
 
 test("the rules are for the screen, and for books whose text flows", () => {
-  let css = Layout.css({ side: 150, paragraphs: "indented" });
+  let css = Layout.css({ side: 150, paragraphs: "indented", font: "bundled:literata", leading: 140, align: "justify", hyphens: "limited" });
   assert.ok(css.startsWith("@media screen {"));
   assert.ok(css.trimEnd().endsWith("}"));
   let lines = css.split("\n").filter(line => /^[^ }@].*\{/.test(line) && !line.startsWith(":root {") && !line.startsWith(":root[data-page-width"));
-  assert.ok(lines.length >= 8);
+  assert.ok(lines.length >= 14);
   for (let line of lines) assert.match(line, /:not\(\.fixed-layout\)/, line);
+});
+
+test("margins that are Zotero's bring no layout rule, whatever the text settings", () => {
+  for (let text of [{ font: "Charter" }, { leading: 140 }, { align: "start" }, { hyphens: "limited" }, { paragraphs: "spaced" }, Layout.TEXT_PRESETS.recommended]) {
+    let css = Layout.css(text);
+    assert.notEqual(css, "", JSON.stringify(text));
+    assert.equal(/--zel-|overflow|column-|margin-inline|max-width/.test(css), false, JSON.stringify(text));
+  }
+});
+
+test("and text settings that are Zotero's bring no text rule", () => {
+  let css = Layout.css({ side: 150, width: 30 });
+  assert.equal(/font-family|--content-line-height|text-align|hyphen/.test(css), false);
+});
+
+test("a typeface goes to the running text, not to code nor to headings that have their own", () => {
+  let css = Layout.css({ font: "bundled:literata" });
+  let rule = css.split("\n").find(line => line.includes("font-family"));
+  assert.match(rule, /font-family: "EPUB Layout Literata", "Literata", serif !important;/);
+  // The text as a whole first: what the book gives no typeface inherits it, headings included.
+  assert.ok(rule.startsWith(":root:root:root body:not(.fixed-layout) replaced-body, "));
+  assert.match(rule, /:is\(p, \[role=paragraph\], li, /);
+  // Text marked up the old way, and blocks that are no paragraphs by name, take it too; a heading never by name.
+  let running = rule.match(/replaced-body :is\(([^)]*)\):not\(/)[1].split(", ");
+  for (let name of ["div", "section", "font", "span", "sup", "td"]) assert.ok(running.includes(name), name);
+  for (let name of ["h1", "h2", "h3", "h4", "h5", "h6", "pre", "code"]) assert.equal(running.includes(name), false, name);
+  assert.match(rule, /:not\(:is\(h1, h2, h3, h4, h5, h6, \[role=heading\]\) \*, pre, pre \*, code, code \*, /);
+  assert.match(Layout.css({ font: "Charter" }), /font-family: "Charter", serif !important;/);
+  assert.match(Layout.css({ font: "Seravek" }), /font-family: "Seravek", sans-serif !important;/);
+  // A typeface of unknown kind falls back on the one Zotero would have used.
+  assert.match(Layout.css({ font: "Some Typeface" }), /font-family: "Some Typeface", var\(--content-font-family, "Georgia", serif\) !important;/);
+});
+
+test("a typeface name that could break out of its rule is not used at all", () => {
+  for (let name of ['x"; } body { display: none', "a;b", "a{b}", "back\\slash", "x".repeat(200), "bundled:unknown", "url(x)"]) {
+    assert.equal(Layout.normalize({ font: name }).font, name === "url(x)" ? "url(x)" : "", name);
+  }
+  // A line break in a name is only a space.
+  assert.equal(Layout.normalize({ font: "new\nline" }).font, "new line");
+  // Brackets are found in real names; inside quotes they are only letters.
+  assert.match(Layout.css({ font: "url(x)" }), /font-family: "url\(x\)", /);
+  assert.equal(Layout.css({ font: 'x"; } body { display: none' }), "");
+});
+
+test("the line spacing is a plain multiple of the text size, widened where Zotero widens it", () => {
+  let css = Layout.css({ leading: 140 });
+  assert.match(css, /replaced-body \{ --content-line-height: calc\(1\.4 \* var\(--content-line-height-compensation, 1\)\) !important; \}/);
+  assert.match(Layout.css({ leading: 125 }), /calc\(1\.25 \* /);
+});
+
+test("an alignment is given to the text, less what the book centres, tables and figures", () => {
+  for (let [setting, value] of [["start", "start"], ["justify", "justify"]]) {
+    let css = Layout.css({ align: setting });
+    let rule = css.split("\n").find(line => line.includes("text-align"));
+    assert.match(rule, new RegExp(`text-align: ${value} !important;`));
+    assert.ok(rule.includes(`:is(${Layout.ALIGNED}):not([${Layout.KEEP_ALIGN}], table *, figure *)`), rule);
+    assert.ok(rule.startsWith(":root:root:root body:not(.fixed-layout) replaced-body, "));
+  }
+  assert.equal(Layout.css({ align: "book" }), "");
+});
+
+test("justified text may be cut, but only where the reader allows cutting", () => {
+  let justified = Layout.css({ align: "justify" });
+  let rule = justified.split("\n").find(line => line.includes("hyphens: auto !important"));
+  assert.ok(rule.startsWith(":root:root.hyphenate body:not(.fixed-layout) replaced-body "), rule);
+  assert.equal(Layout.css({ align: "start" }).includes("hyphens: auto !important"), false);
+});
+
+test("the blocks a book uses as paragraphs may be cut as paragraphs are, and no louder", () => {
+  for (let settings of [{ align: "start" }, { paragraphs: "spaced" }, { hyphens: "limited" }]) {
+    let rule = Layout.css(settings).split("\n").find(line => line.includes("[data-zel-par] { hyphens: auto; }"));
+    assert.ok(rule && rule.startsWith(":root.hyphenate body:not(.fixed-layout) replaced-body "), JSON.stringify(settings));
+  }
+  // Nothing of the kind for settings that leave paragraphs alone.
+  assert.equal(Layout.css({ font: "Charter", leading: 140, side: 90 }).includes("data-zel-par"), false);
+});
+
+test("the page is looked at only for the settings that need it", () => {
+  let needs = settings => Layout.needsMarks(Layout.normalize(settings));
+  assert.equal(needs({}), false);
+  assert.equal(needs({ leading: 140, side: 150, width: 30 }), false);
+  assert.equal(needs({ align: "start" }), true);
+  assert.equal(needs({ paragraphs: "indented" }), true);
+  assert.equal(needs({ hyphens: "limited" }), true);
+  // A typeface, for what the book sets in fixed-width type.
+  assert.equal(needs({ font: "bundled:literata" }), true);
+  // But a typeface alone does not make paragraphs of the blocks found.
+  assert.equal(Layout.treatsBlocks(Layout.normalize({ font: "bundled:literata", leading: 140 })), false);
+});
+
+test("fixed-width type is known by its generic name, or by a first name known for it", () => {
+  for (let family of ["monospace", '"Courier New", monospace', "Courier, serif", "Menlo", '"DejaVu Sans Mono", sans-serif', "'Source Code Pro Mono'", "Consolas, Arial"]) {
+    assert.equal(Layout.fixedWidth(family), true, family);
+  }
+  for (let family of ["Georgia, serif", '"Times New Roman"', "Arial, Courier", "Monotype Corsiva", "", null, undefined]) {
+    assert.equal(Layout.fixedWidth(family), false, String(family));
+  }
+});
+
+test("what the book sets in fixed-width type by a class is spared, as code is", () => {
+  let rule = Layout.css({ font: "Charter" }).split("\n").find(line => line.includes("font-family"));
+  assert.match(rule, /math \*, \[data-zel-mono\], \[data-zel-mono\] \*\)/);
+});
+
+// A stand-in for a block of the page: its text, its parent, and whether it holds or sits in something.
+const block = (text, parent, { holds = false, within = false } = {}) => ({
+  textContent: text, parentNode: parent, querySelector: () => (holds ? {} : null), closest: () => (within ? {} : null)
+});
+const under = nodes => ({ querySelectorAll: () => nodes });
+
+test("blocks of running prose are paragraphs in all but name", () => {
+  let chapter = {};
+  let prose = [block("x".repeat(300), chapter), block("— Oui.", chapter), block("y".repeat(40), chapter)];
+  assert.deepEqual(Layout.paragraphs(under(prose)), prose);
+  // One long block among many short ones is still prose, down to the share asked.
+  let talk = [block("x".repeat(200), chapter), ...Array.from({ length: 5 }, () => block("— Non.", chapter))];
+  assert.equal(Layout.paragraphs(under(talk)).length, 6);
+  assert.deepEqual(Layout.paragraphs(null), []);
+});
+
+test("but the lines of a poem, empty blocks, and blocks that hold or sit in something else are not", () => {
+  let chapter = {}, stanza = {};
+  let verse = [block("La mer monte,", stanza), block("la mer descend,", stanza), block("et le phare compte.", stanza)];
+  assert.deepEqual(Layout.paragraphs(under(verse)), []);
+  let mixed = [block("x".repeat(300), chapter), block("   ", chapter), block("z".repeat(400), chapter, { holds: true }), block("z".repeat(400), chapter, { within: true }), ...verse];
+  assert.deepEqual(Layout.paragraphs(under(mixed)), [mixed[0]]);
+  // Too few long blocks among short ones: a list, a table of contents.
+  let list = [block("x".repeat(200), chapter), ...Array.from({ length: 9 }, (_, index) => block("Chapitre " + index, chapter))];
+  assert.deepEqual(Layout.paragraphs(under(list)), []);
+});
+
+test("limited hyphenation spares short words and the ends of words", () => {
+  assert.match(Layout.css({ hyphens: "limited" }), /replaced-body \{ hyphenate-limit-chars: 6 3 3 !important; \}/);
+  assert.equal(Layout.css({ hyphens: "normal" }), "");
 });
 
 test("a page read page by page is cut at its edge, a scrolled one is not", () => {
@@ -106,7 +268,11 @@ test("paragraph rules come only when asked for", () => {
   assert.match(spaced, /margin-block: 0 0\.75em !important; text-indent: 0 !important;/);
   let indented = Layout.css({ paragraphs: "indented" });
   assert.match(indented, /text-indent: 1\.3em !important;/);
-  assert.match(indented, /\+ :is\(p, \[role=paragraph\]\) \{ text-indent: 0 !important; \}/);
+  assert.match(indented, /\+ :is\(p, \[role=paragraph\], \[data-zel-par\]\) \{ text-indent: 0 !important; \}/);
+  // A line the book centres is not pushed off its place.
+  assert.match(indented, /:is\(p, \[role=paragraph\], \[data-zel-par\]\)\[data-zel-align\] \{ text-indent: 0 !important; \}/);
+  // The blocks found to be paragraphs are spaced and indented with the others.
+  assert.match(spaced, /:is\(p, \[role=paragraph\], \[data-zel-par\]\) \{ margin-block: 0 0\.75em !important;/);
 });
 
 test("paragraphs alone are enough for rules to be written", () => {
@@ -130,7 +296,10 @@ test("both languages have the same words", () => {
   for (let language of ["en", "fr"]) {
     for (let name of Object.keys(Layout.PRESETS)) assert.ok(Strings[language].presets[name] && Strings[language].presetTips[name], name);
     for (let name of Layout.PARAGRAPHS) assert.ok(Strings[language].paragraphChoices[name] && Strings[language].paragraphTips[name], name);
-    for (let key of ["side", "block", "gap", "width"]) assert.ok(Strings[language][key], key);
+    for (let name of Object.keys(Layout.TEXT_PRESETS)) assert.ok(Strings[language].textPresets[name] && Strings[language].textPresetTips[name], name);
+    for (let name of Layout.ALIGNS) assert.ok(Strings[language].alignChoices[name] && Strings[language].alignTips[name], name);
+    for (let name of ["none", ...Layout.HYPHENS]) assert.ok(Strings[language].hyphenChoices[name] && Strings[language].hyphenTips[name], name);
+    for (let key of ["side", "block", "gap", "width", "font", "leading", "align", "hyphens", "paragraphs"]) assert.ok(Strings[language][key], key);
     assert.ok(Strings[language].pixels.includes("{n}") && Strings[language].characters.includes("{n}"));
   }
 });
@@ -139,7 +308,7 @@ test("the package holds every file the plugin loads", () => {
   let build = fs.readFileSync(path.join(root, "scripts", "build.py"), "utf8");
   let bootstrap = fs.readFileSync(path.join(root, "bootstrap.js"), "utf8");
   let loaded = [...bootstrap.matchAll(/"([a-z]+\.js)"/g)].map(match => match[1]);
-  assert.deepEqual(loaded, ["strings.js", "layout.js", "plugin.js"]);
+  assert.deepEqual(loaded, ["strings.js", "fonts.js", "layout.js", "plugin.js"]);
   for (let file of [...loaded, "bootstrap.js", "prefs.js", "manifest.json"]) {
     assert.ok(build.includes(`"${file}"`), file);
     assert.ok(fs.existsSync(path.join(root, file)), file);

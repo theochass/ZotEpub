@@ -2,7 +2,7 @@
 errors();
 let reader = await openBook();
 let view = viewOf(reader);
-await store(ORIGINAL);
+await reset();
 await setMode(reader, "paginated", 0);
 let stock = measure(view);
 await store({ side: 150, block: 80 });
@@ -35,6 +35,6 @@ same("without a line width, it keeps Zotero's page width between the margins", c
 
 await setMode(reader, "paginated", 1);
 same("back to two columns, the layout is the one of the settings", [measure(view).side, measure(view).count], ["150px", "2"]);
-await store(ORIGINAL);
+await reset();
 same("no error was logged", errors(), []);
 return results;

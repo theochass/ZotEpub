@@ -7,11 +7,12 @@ function uninstall() {}
 
 async function startup({ id, rootURI }) {
   let scope = { Zotero, Services };
-  for (let file of ["strings.js", "layout.js", "plugin.js"]) {
+  // layout.js looks for the typefaces of fonts.js: the order matters.
+  for (let file of ["strings.js", "fonts.js", "layout.js", "plugin.js"]) {
     Services.scriptloader.loadSubScript(rootURI + file, scope);
   }
   plugin = new scope.EpubLayoutPlugin({
-    Zotero, Cu: Components.utils, pluginID: id, layout: scope.EpubLayout, strings: scope.EpubLayoutStrings
+    Zotero, Components, ChromeUtils, pluginID: id, rootURI, layout: scope.EpubLayout, strings: scope.EpubLayoutStrings
   });
   let lacking = plugin.missing();
   if (lacking.length) {
@@ -21,11 +22,14 @@ async function startup({ id, rootURI }) {
     return;
   }
   plugin.start();
+  // Within reach of Zotero's own console, and of the checks: to see what the plugin holds.
+  Zotero.EpubLayout = plugin;
 }
 
 function shutdown(data, reason) {
   // Zotero is closing: nothing is worth undoing.
   if (reason === APP_SHUTDOWN) return;
   plugin?.stop();
+  if (Zotero.EpubLayout === plugin) delete Zotero.EpubLayout;
   plugin = null;
 }

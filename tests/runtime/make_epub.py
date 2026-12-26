@@ -50,6 +50,20 @@ h2 { font-size: 1.25em; margin: 1.8em 0 0.8em; text-transform: uppercase; }
 p { margin: 0; text-indent: 0; text-align: justify; hyphens: auto; }
 p.epigraph { text-align: center; font-style: italic; margin: 1em 0 2em; }
 img { display: block; margin: 1.5em auto; }
+p.ornament { text-align: center; margin: 1em 0; }
+div.encadre { text-align: center; margin: 1em 0; }
+div.encadre p { text-align: inherit; }
+p.signature { text-align: right; font-style: italic; margin-top: 1em; }
+h2.affiche { font-family: "Courier New", monospace; }
+pre { font-family: monospace; margin: 1em 0; }
+td p { text-align: left; }
+p.nocut { hyphens: none !important; }
+div.para { margin: 0; text-indent: 1.2em; text-align: justify; }
+div.strophe { margin: 1em 0 1em 2em; }
+div.vers { margin: 0; }
+div.centre { text-align: center; margin: 1em 0; }
+span.lettrine { font-family: "Times New Roman", serif; }
+div.depeche { font-family: "Courier New", monospace; margin: 1em 0; }
 """
 
 CONTAINER = """<?xml version="1.0" encoding="UTF-8"?>
@@ -98,6 +112,34 @@ def chapters():
         for entry in group:
             body += "<h2>%s</h2>\n" % entry + "\n".join(paragraph(2, 7) for _ in range(rng.randint(2, 5))) + "\n"
         out.append(("%s – %s" % (group[0], group[-1]), body))
+    # What a book can hold besides plain paragraphs: text that is centred or
+    # set to the right, emphasis, a heading in a typeface of its own, code,
+    # and a table.
+    out.append(("Annexe", "<h1>Annexe</h1>\n<p class=\"ornament\">* * *</p>\n"
+                + "<p>On lira ces pages <em>à marée basse</em>, quand <strong>rien ne presse</strong> et que le vent tombe. "
+                + " ".join(SENTENCES[:4]) + "</p>\n"
+                + "<div class=\"encadre\"><p>Avis aux navigateurs : la balise du large a changé de couleur.</p></div>\n"
+                + "<h2 class=\"affiche\">Carnet de bord</h2>\n"
+                + "<pre><code>cap 270 — vitesse 6 nœuds — vent d'ouest</code></pre>\n"
+                + "<table><tr><td><p>Pleine mer</p></td><td><p>06 h 12</p></td></tr></table>\n"
+                + "<p>" + " ".join(SENTENCES[4:9]) + "</p>\n"
+                + "<p class=\"nocut\">" + " ".join(SENTENCES[9:13]) + "</p>\n"
+                + "<p class=\"signature\">— Le gardien du phare</p>"))
+    # A book as some are made: its paragraphs are plain blocks, not
+    # paragraphs by name; it holds verse, one block to a line, and text that
+    # asks for a typeface the old way.
+    def block(least, most):
+        return "<div class=\"para\">%s</div>" % " ".join(rng.choice(SENTENCES) for _ in range(rng.randint(least, most)))
+    out.append(("Journal", "<h1>Journal</h1>\n"
+                + "<div class=\"para\"><span class=\"lettrine\">L</span>e journal du bord commence ici. " + " ".join(SENTENCES[13:18]) + "</div>\n"
+                + "<div class=\"para\">— Rien à signaler, dit le second.</div>\n"
+                + "\n".join(block(4, 7) for _ in range(5)) + "\n"
+                + "<div class=\"strophe\"><div class=\"vers\">La mer monte,</div><div class=\"vers\">la mer descend,</div>"
+                + "<div class=\"vers\">et le phare compte.</div></div>\n"
+                + "<div class=\"centre\">* * *</div>\n"
+                + "<div class=\"para\"><font face=\"Georgia\">" + " ".join(SENTENCES[18:21]) + "</font> " + " ".join(SENTENCES[21:24]) + "</div>\n"
+                + "<div class=\"depeche\">ARRIVONS MARDI <span class=\"heure\">06 H 12</span> STOP PLEINE MER STOP</div>\n"
+                + "\n".join(block(4, 7) for _ in range(6))))
     return out
 
 

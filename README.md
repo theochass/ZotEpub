@@ -1,20 +1,20 @@
 # EPUB Layout
 
-Extension pour Zotero 10 qui ajoute des réglages de mise en page au lecteur d'EPUB : marges, espace entre les colonnes, largeur des lignes et séparation des paragraphes.
+Extension pour Zotero 10 qui ajoute au lecteur d'EPUB des réglages de typographie et de mise en page : police, interligne, alignement, césure, paragraphes, marges, espace entre les colonnes et largeur des lignes.
 
-Le lecteur de Zotero affiche les EPUB avec des marges fixes de 40 pixels et, sur deux colonnes, un espace de 60 pixels entre elles. Sur un grand écran, le texte touche presque les bords et les lignes deviennent très longues. Cette extension rend ces valeurs réglables, dans le panneau « Aa » du lecteur.
+Le lecteur de Zotero affiche les EPUB avec des marges fixes de 40 pixels, un interligne très ouvert et, sur un grand écran, des lignes très longues. Cette extension rend ces valeurs réglables dans le panneau « Aa » du lecteur, et propose dix polices choisies pour la lecture à l'écran.
 
-| Mise en page de Zotero | Préréglage « Large » |
+| Mise en page de Zotero | Avec EPUB Layout |
 | --- | --- |
-| ![Un livre sur deux colonnes dans le lecteur de Zotero : le texte va presque d'un bord à l'autre de la fenêtre](docs/images/avant.png) | ![Le même livre avec de grandes marges, des colonnes plus étroites et plus d'espace entre elles](docs/images/apres.png) |
+| ![Un livre sur deux colonnes dans le lecteur de Zotero : le texte va presque d'un bord à l'autre de la fenêtre](docs/images/avant.png) | ![Le même livre en Literata, avec un interligne plus serré, des marges larges, des lignes plus courtes et des paragraphes en retrait](docs/images/apres.png) |
 
-Les captures montrent un livre fictif, dans un profil Zotero de test.
+À droite : préréglages « Conseillé » (texte) et « Large » (marges), paragraphes « En retrait ». Les captures montrent un livre fictif, dans un profil Zotero de test.
 
 ## Installation
 
 Il faut Zotero 10.
 
-1. Télécharger `ZoteroEpubLayout-0.1.0.xpi` depuis la page [Releases](https://github.com/theochass/ZoteroEpubLayout/releases) du dépôt, ou le construire : `python3 scripts/build.py` l'écrit dans `dist/`.
+1. Télécharger le fichier `.xpi` de la dernière version depuis la page [Releases](https://github.com/theochass/ZoteroEpubLayout/releases) du dépôt, ou le construire : `python3 scripts/build.py` l'écrit dans `dist/`.
 2. Dans Zotero : **Outils → Extensions**, roue dentée, **Install Plugin From File…**, puis choisir le fichier.
 
 Tant qu'aucun réglage n'est modifié, l'extension ne change rien au lecteur.
@@ -23,48 +23,145 @@ Tant qu'aucun réglage n'est modifié, l'extension ne change rien au lecteur.
 
 ## Utilisation
 
-Ouvrir un EPUB, puis le bouton « Aa » de la barre du lecteur. Les nouveaux réglages se trouvent sous ceux de Zotero pour le texte, sous le titre « Marges ».
+Ouvrir un EPUB, puis le bouton « Aa » de la barre du lecteur. Les nouveaux réglages se trouvent sous ceux de Zotero pour le texte, dans deux onglets : **Texte** et **Marges**.
 
-![Le panneau « Aa » du lecteur avec les réglages ajoutés : préréglages, quatre curseurs et choix des paragraphes](docs/images/reglages.png)
+| Onglet Texte | Liste des polices | Suite de la liste | Onglet Marges |
+| --- | --- | --- | --- |
+| ![Le panneau « Aa » avec l'onglet Texte : préréglages, police, interligne, alignement, césure et paragraphes](docs/images/reglages-texte.png) | ![Le même panneau avec la liste des polices ouverte : un champ de recherche, puis les polices fournies avec empattements, chacune écrite dans son propre dessin](docs/images/reglages-polices.png) | ![La suite de la liste : les polices fournies sans empattements et à lisibilité renforcée, puis des polices trouvées sur l'ordinateur](docs/images/reglages-polices-2.png) | ![Le panneau « Aa » avec l'onglet Marges : préréglages et quatre curseurs](docs/images/reglages-marges.png) |
+
+Le livre suit chaque réglage pendant qu'on le change, sans perdre la page en cours. Les réglages valent pour tous les EPUB, dans les onglets, les fenêtres de lecture séparées et les deux moitiés d'une vue scindée. Ils sont conservés d'une session à l'autre.
+
+### Onglet Texte
 
 | Réglage | Effet | Valeurs |
 | --- | --- | --- |
-| Marges (préréglages) | Règle d'un clic les quatre curseurs. « Zotero » rétablit la mise en page d'origine. | Zotero, Aéré, Large |
+| Préréglages | « Conseillé » choisit Literata, un interligne de 1,40 et la césure limitée. « Zotero » rend la police, l'interligne, l'alignement et la césure à Zotero. | Zotero, Conseillé |
+| Police | Police du texte courant. La liste propose les dix polices fournies, classées par genre, puis des polices de lecture trouvées sur l'ordinateur. Le champ de recherche donne accès à toutes les polices installées. Une infobulle dit en une ligne à quoi sert chaque police fournie. | Par défaut, ou une police |
+| Interligne | Distance entre les lignes, en multiples de la taille du texte. La flèche à droite du curseur rend l'interligne à Zotero. | 1,00 à 2,00 |
+| Alignement | Tel que le livre le prévoit, aligné à gauche avec des espaces réguliers, ou justifié. | Du livre, À gauche, Justifié |
+| Césure | Coupure des mots en fin de ligne : aucune, celle de Zotero, ou plus rare. | Sans, Normale, Limitée |
+| Paragraphes | Tels que le livre les a prévus, séparés par un espace, ou marqués par un retrait. | Du livre, Espacés, En retrait |
+
+### Onglet Marges
+
+| Réglage | Effet | Valeurs |
+| --- | --- | --- |
+| Préréglages | Règle d'un clic les quatre curseurs. « Zotero » rétablit les marges d'origine. | Zotero, Aéré, Large |
 | Marges latérales | Espace à gauche et à droite du texte. | 0 à 400 px |
 | Marges haut et bas | Espace au-dessus et au-dessous du texte, en lecture page par page. | 0 à 200 px |
 | Espace entre les colonnes | Espace entre les deux colonnes, quand le livre est affiché sur deux colonnes. | 20 à 300 px |
 | Largeur maximale des lignes | Limite la longueur des lignes ; la page est alors centrée. À fond à droite, « Auto » : pas de limite. | environ 45 à 110 caractères, ou Auto |
-| Paragraphes | Tels que le livre les a prévus, séparés par un espace, ou marqués par un retrait. | Du livre, Espacés, En retrait |
 
-Le livre suit le curseur pendant qu'on le déplace, sans perdre la page en cours. Un curseur grisé n'a pas d'effet dans le mode de lecture actuel.
+Un curseur grisé n'a pas d'effet dans le mode de lecture actuel.
 
-Les réglages valent pour tous les EPUB, dans les onglets, les fenêtres de lecture séparées et les deux moitiés d'une vue scindée. Ils sont conservés d'une session à l'autre.
+## Polices fournies
 
-### Précisions
+Dix familles sont livrées avec l'extension : le résultat est le même sur tous les ordinateurs, sans rien installer ni télécharger. Elles ont été retenues parce que des logiciels de lecture, des typographes ou leurs propres dessinateurs les destinent à la lecture suivie à l'écran.
 
+| Police | Pourquoi elle est proposée | Le même passage, interligne 1,40 |
+| --- | --- | --- |
+| **Literata**<br>TypeTogether, pour Google | Dessinée pour les livres numériques : c'est la police de Google Play Livres. Elle figure dans les polices libres que recommande Readium. | ![Un paragraphe composé en Literata](docs/images/police-literata.png) |
+| **Source Serif 4**<br>Frank Grießhammer, pour Adobe | Sobre et régulière. L'une des rares polices libres que cite Matthew Butterick. | ![Le même paragraphe en Source Serif 4](docs/images/police-source-serif-4.png) |
+| **Merriweather**<br>Eben Sorkin | Dessinée pour être « agréable à lire à l'écran » : robuste, avec de grandes minuscules. Readium juge son rendu sous Windows « excellent ». | ![Le même paragraphe en Merriweather](docs/images/police-merriweather.png) |
+| **Libre Baskerville**<br>Pablo Impallari et Rodrigo Fuenzalida | Un Baskerville redessiné pour le texte courant à l'écran : minuscules plus hautes, contraste adouci. Large : elle demande des lignes un peu plus longues. | ![Le même paragraphe en Libre Baskerville](docs/images/police-libre-baskerville.png) |
+| **Crimson Pro**<br>Jacques Le Bailly | Une garalde d'aujourd'hui, que ses auteurs destinent aux textes de la longueur d'un livre. Petite : à lire un cran plus gros. | ![Le même paragraphe en Crimson Pro](docs/images/police-crimson-pro.png) |
+| **EB Garamond**<br>Georg Duffner et Octavio Pardo | Le romain de Garamont et l'italique de Granjon, d'après un spécimen de 1592. Claire et fine : à lire un cran plus gros, de préférence sur un écran net. | ![Le même paragraphe en EB Garamond](docs/images/police-eb-garamond.png) |
+| **Bitter**<br>Sol Matas | Une égyptienne, aux empattements carrés, conçue pour lire confortablement sur ordinateur et sur liseuse. Readium juge son rendu sous Windows « bon ». | ![Le même paragraphe en Bitter](docs/images/police-bitter.png) |
+| **Source Sans 3**<br>Paul D. Hunt, pour Adobe | Sans empattements, aux lettres ouvertes. Recommandée par Readium sous son ancien nom, Source Sans Pro. | ![Le même paragraphe en Source Sans 3](docs/images/police-source-sans-3.png) |
+| **Atkinson Hyperlegible Next**<br>Braille Institute | Conçue pour les lecteurs malvoyants : les lettres qui se ressemblent y sont bien distinctes. Citée par Readium parmi les polices d'accessibilité. | ![Le même paragraphe en Atkinson Hyperlegible Next](docs/images/police-atkinson-hyperlegible-next.png) |
+| **Lexend**<br>Bonnie Shaver-Troup et Thomas Jockin | Large et très espacée, pour limiter l'encombrement visuel. Citée par Google Fonts parmi les polices conçues pour être plus faciles à lire ; les preuves de son effet viennent surtout de ses auteurs. Elle n'a pas d'italique. | ![Le même paragraphe en Lexend](docs/images/police-lexend.png) |
+| *Police par défaut de Zotero, pour comparaison* | | ![Le même paragraphe dans la police par défaut de Zotero](docs/images/police-zotero.png) |
+
+Dans la liste, elles sont rangées en trois genres : avec empattements, sans empattements, lisibilité renforcée.
+
+Sources : [polices libres recommandées par Readium](https://readium.org/css/docs/CSS10-libre_fonts.html), avec ses notes de rendu ; [polices libres citées par Matthew Butterick](https://practicaltypography.com/free-fonts.html) ; [Literata](https://en.wikipedia.org/wiki/Literata) ; [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/) ; [Lexend](https://design.google/library/lexend-readability) et [l'accessibilité en typographie](https://fonts.google.com/knowledge/readability_and_accessibility/introducing_accessibility_in_typography) chez Google ; les présentations de [Merriweather](https://github.com/google/fonts/blob/main/ofl/merriweather/DESCRIPTION.en_us.html), [Libre Baskerville](https://github.com/google/fonts/blob/main/ofl/librebaskerville/DESCRIPTION.en_us.html), [Crimson Pro](https://github.com/google/fonts/blob/main/ofl/crimsonpro/DESCRIPTION.en_us.html), [EB Garamond](https://github.com/google/fonts/blob/main/ofl/ebgaramond/DESCRIPTION.en_us.html) et [Bitter](https://github.com/google/fonts/blob/main/ofl/bitter/DESCRIPTION.en_us.html) par leurs dessinateurs.
+
+Ces polices sont distribuées sous la licence SIL Open Font License 1.1, dans les fichiers publiés par leurs auteurs, sans modification. Leur provenance, leurs versions et leurs licences sont décrites dans [fonts/README.md](fonts/README.md).
+
+### Polices de l'ordinateur
+
+L'extension n'installe rien sur l'ordinateur. Sous les polices fournies, la liste propose celles des polices suivantes qui y sont déjà installées :
+
+- **avec empattements** : Bookerly, IBM Plex Serif, Charis, Vollkorn, Newsreader, Lora, Spectral, Alegreya, Faustina, PT Serif, Charter, Iowan Old Style, Athelas, Palatino, Georgia et quelques autres ;
+- **sans empattements** : IBM Plex Sans, Fira Sans, Libre Franklin, Inter, Lato, Seravek, Avenir Next, Verdana et quelques autres ;
+- **lisibilité renforcée** : Atkinson Hyperlegible, Luciole, Andika, OpenDyslexic, Accessible DfA, iA Writer Duospace.
+
+Toute autre police installée se trouve par le champ de recherche. La liste des polices installées est lue sur l'ordinateur et n'en sort pas.
+
+Trois polices souvent conseillées ne sont pas fournies, mais la liste les propose quand elles sont installées :
+
+- **Charter**, le premier choix de Matthew Butterick, n'est pas sous licence OFL. Elle est livrée avec macOS.
+- **Luciole**, conçue en France pour les lecteurs malvoyants, est sous licence Creative Commons et non OFL.
+- **OpenDyslexic** : les études contrôlées n'ont pas mesuré de gain de vitesse ni d'exactitude de lecture (par exemple Wery et Diliberto, *Annals of Dyslexia*, 2017), et les fichiers disponibles sont des versions de développement (0.95 et 0.99).
+
+### Si une police ne s'affiche pas
+
+L'extension vérifie que la page du livre dessine bien le texte avec la police choisie. Si ce n'est pas le cas :
+
+1. elle essaie une seconde façon de donner la police à la page, puis recommence jusqu'à trois fois ;
+2. si une copie de la même police est installée sur l'ordinateur, c'est elle qui sert ;
+3. sinon, le texte garde la police de Zotero, les autres réglages restent appliqués, et un message s'affiche sous le nom de la police.
+
+![Le panneau « Aa » avec, sous le nom de la police, le message : « Literata » n'a pas pu être chargée : le texte garde sa police. La choisir à nouveau relance un essai.](docs/images/reglages-avertissement.png)
+
+Choisir de nouveau la police relance un essai. La cause est donnée par l'infobulle du message, et inscrite dans la console d'erreurs de Zotero (menu Outils, Développeur) sous le nom « EPUB Layout ». La capture ci-dessus vient d'une panne provoquée exprès dans un Zotero de test.
+
+## Ce que conseillent les typographes
+
+Les réglages et les préréglages suivent des repères classiques, tirés notamment de Robert Bringhurst (*The Elements of Typographic Style*) et de Matthew Butterick (*Practical Typography*).
+
+| Repère | Dans l'extension |
+| --- | --- |
+| **Longueur des lignes** : 45 à 75 caractères, 66 étant souvent cité comme idéal. | « Largeur maximale des lignes » ; les préréglages Aéré et Large donnent environ 75 et 65 caractères. |
+| **Interligne** : 120 à 145 % de la taille du texte. Celui de Zotero vaut environ 160 % avec sa police par défaut. | « Interligne » ; le préréglage Conseillé le fixe à 1,40. |
+| **Paragraphes** : un retrait ou un espace, jamais les deux, et pas de retrait après un titre. | « Espacés » ou « En retrait ». |
+| **Texte justifié** : seulement avec la césure, sinon les espaces entre les mots se creusent. | « Justifié » autorise la césure du texte courant, sauf si elle est coupée dans Zotero. |
+| **Césure** : laisser au moins deux lettres en fin de ligne et en reporter au moins trois ; ne pas couper les mots courts. | « Limitée » : aucun mot de moins de six lettres n'est coupé, et il reste au moins trois lettres de chaque côté de la coupure. |
+| **Police** : dessinée pour le texte courant, avec un vrai italique. | Les dix polices fournies ; toutes ont un vrai italique, sauf Lexend. |
+
+## Précisions
+
+- **Police.** Elle s'applique au texte courant, y compris à une lettrine ou à un passage auxquels le livre donne une autre police. Un titre auquel le livre donne sa propre police la garde. Le code reste en chasse fixe, comme tout passage que le livre compose ainsi (dépêche, listing).
+- **Alignement.** Ce que le livre centre ou aligne à droite (épigraphes, signatures, ornements) n'est pas touché, ni les tableaux et les figures.
+- **Césure.** « Sans » est le réglage de césure de Zotero lui-même, que le bouton modifie : il vaut aussi quand l'extension est désactivée. Les mots sont coupés selon la langue déclarée par le livre.
+- **Réglages de Zotero remplacés.** Tant qu'un interligne est choisi ici, le curseur « Hauteur de ligne » de Zotero n'a plus d'effet ; tant qu'une police est choisie ici, l'interrupteur « Utiliser la police d'origine » non plus. Ils sont alors estompés dans le panneau.
 - **Largeur des lignes.** Elle est comptée en multiples de la taille du texte : elle suit donc le zoom du lecteur. Le nombre de caractères affiché est une estimation, mesurée sur de la prose française avec la police par défaut.
 - **Une colonne.** Sans largeur maximale, la page garde la « Largeur de page » réglée dans Zotero. Avec une largeur maximale, celle-ci la remplace.
 - **Petites fenêtres.** Une marge latérale ne dépasse jamais un quart de la largeur de la fenêtre, ni l'espace entre colonnes 15 %, pour qu'il reste du texte.
+- **Paragraphes.** Certains livres ne balisent pas leurs paragraphes comme tels (`<p>`), mais comme de simples blocs. L'extension repère ces blocs de prose, chapitre par chapitre, pour leur appliquer l'alignement, la césure et le choix des paragraphes. Les ensembles de lignes courtes (vers, entrées d'une table des matières) ne sont pas pris pour des paragraphes.
 - **Thèmes.** Les réglages s'affichent dans le thème clair comme dans le thème sombre.
+
+![Le lecteur en thème sombre, avec l'onglet Texte ouvert](docs/images/sombre.png)
 
 ## Limites
 
 - Seuls les EPUB sont concernés : ni les PDF, ni les captures de pages web.
 - Les livres à mise en page fixe et ceux écrits verticalement gardent la mise en page de Zotero. Ce cas n'a pas été essayé, faute de livre de ce type.
 - Les réglages sont les mêmes pour tous les livres, et ne sont pas synchronisés entre ordinateurs.
-- Le choix des paragraphes s'applique aux paragraphes balisés comme tels (`<p>`). Un livre qui les code autrement n'est pas modifié, et un paragraphe centré reçoit lui aussi le retrait.
+- Les polices fournies couvrent l'alphabet latin ; six couvrent aussi le cyrillique et quatre le grec ([détail](fonts/README.md)). Les autres écritures s'affichent dans une police de l'ordinateur.
+- Sept des dix polices n'ont pas l'espace fine insécable du français (devant « ; », « ? » ou « ! ») : elle est alors dessinée par une police de l'ordinateur, avec sa largeur d'espace fine. Source Serif 4, Merriweather et Source Sans 3 l'ont.
+- Lexend n'a pas d'italique : un passage en italique y est affiché en romain incliné.
+- La césure « Limitée » règle le nombre de lettres autour d'une coupure, pas le nombre de lignes coupées de suite : le lecteur de Zotero ne le permet pas.
+- Le repérage des paragraphes codés comme de simples blocs repose sur leur longueur : un chapitre fait uniquement de lignes très courtes n'est pas modifié. Un paragraphe `<p>` centré reçoit lui aussi le retrait.
+- Avec ses polices, le fichier de l'extension pèse environ 3,6 Mo.
 - L'extension s'appuie sur des éléments internes du lecteur de Zotero, qu'une mise à jour de Zotero peut changer. Dans ce cas, le lecteur retrouve simplement sa mise en page d'origine.
-- Elle a été essayée avec Zotero 10.0.11 sous macOS uniquement, sur un livre fictif. L'impression n'a pas été essayée.
+- Elle a été essayée avec Zotero 10.0.11 sous macOS uniquement, sur un livre fictif et sur un roman du domaine public. L'impression n'a pas été essayée.
 
 ## Fonctionnement
 
 L'extension ajoute une feuille de style à la page de chaque EPUB ouvert, et la met à jour par le mécanisme que le lecteur utilise lui-même pour changer de mise en page sans perdre la position de lecture. Avec les valeurs d'origine, cette feuille de style est retirée.
+
+Les polices fournies sont lues dans le fichier de l'extension et données directement à la page du livre : aucune requête ne sort de l'ordinateur. L'extension demande ensuite au moteur d'affichage quelle police dessine réellement le texte, pour ne pas annoncer une police qui n'est pas à l'écran.
+
+À l'arrivée de chaque chapitre, elle repère ce que le livre centre ou aligne à droite, les blocs qu'il utilise comme paragraphes et ce qu'il compose en chasse fixe, afin de traiter chacun comme il convient.
 
 Zotero masque les pages voisines en gardant l'espace entre colonnes plus large que la marge. Pour que la marge puisse être la plus large, le texte et les surlignages sont découpés au bord de la page.
 
 | Fichier | Rôle |
 | --- | --- |
 | `layout.js` | Les réglages, leurs limites et les règles de style qu'ils produisent. Sans dépendance à Zotero. |
+| `fonts.js` | Les polices fournies, les polices de lecture cherchées sur l'ordinateur et la recherche dans la liste. Sans dépendance à Zotero. |
+| `fonts/` | Les fichiers des dix polices fournies, avec leurs licences. |
 | `plugin.js` | Application des règles aux livres ouverts et réglages dans le panneau « Aa ». |
 | `strings.js` | Textes de l'interface, en français et en anglais selon la langue de Zotero. |
 | `prefs.js` | Valeurs par défaut : celles de Zotero. |
@@ -72,7 +169,7 @@ Zotero masque les pages voisines en gardant l'espace entre colonnes plus large q
 ## Tests
 
 ```sh
-node --test tests/*.test.cjs      # règles de mise en page, sans Zotero
+node --test tests/*.test.cjs      # règles de mise en page et polices, sans Zotero
 python3 tests/runtime/run.py      # contrôles dans un vrai Zotero
 ```
 
@@ -80,4 +177,4 @@ Le second lance Zotero sans fenêtre, sur un profil et une bibliothèque tempora
 
 ## Licence
 
-[AGPL-3.0-or-later](LICENSE).
+Le code est sous licence [AGPL-3.0-or-later](LICENSE). Les polices du dossier `fonts/` restent sous la [SIL Open Font License 1.1](fonts/README.md), chacune avec le texte de sa licence.

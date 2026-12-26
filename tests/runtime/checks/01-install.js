@@ -15,6 +15,9 @@ check("the made-up book opens in Zotero's reader", reader?._type === "epub" && !
 await setMode(reader, "paginated", 1);
 let page = measure(viewOf(reader));
 check("with Zotero's values nothing is added to the page", !page.styled && !page.clipped, page);
+let bookPage = viewOf(reader)._iframeDocument;
+same("neither a typeface nor a mark", [faces(bookPage), bookPage.querySelectorAll("[data-zel-align], [data-zel-par], [data-zel-mono], [data-zel-marked]").length], [[], 0]);
+same("and the text is as Zotero sets it", [look(viewOf(reader), "replaced-body p:not([class])").align, look(viewOf(reader), "replaced-body p.epigraph").align], ["justify", "center"]);
 same("and the page has Zotero's margins and spacing", [page.side, page.block, page.gap], ["40px", "40px", "60px"]);
 same("no error was logged", errors(), []);
 return results;

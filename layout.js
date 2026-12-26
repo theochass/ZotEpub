@@ -4,26 +4,75 @@
 var EpubLayout = {
   // The values Zotero's reader is built with. With exactly these, the plugin
   // adds nothing to the page.
-  ORIGINAL: Object.freeze({ side: 40, block: 40, gap: 60, width: 0, paragraphs: "book" }),
+  ORIGINAL: Object.freeze({
+    side: 40, block: 40, gap: 60, width: 0,
+    font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book"
+  }),
 
   // [least, most, step]. Margins and the gap are in pixels. The width of a
   // line is in multiples of the text size, so that it follows the zoom; 0
-  // leaves the width to Zotero.
+  // leaves the width to Zotero. The line spacing is in hundredths of the
+  // text size, because a stored setting is a whole number; 0 leaves it to
+  // Zotero.
   LIMITS: Object.freeze({
     side: Object.freeze([0, 400, 10]),
     block: Object.freeze([0, 200, 10]),
     gap: Object.freeze([20, 300, 10]),
-    width: Object.freeze([20, 50, 2])
+    width: Object.freeze([20, 50, 2]),
+    leading: Object.freeze([100, 200, 5])
   }),
 
+  // Which of the numbers above can be 0, for "as Zotero has it".
+  OPTIONAL: Object.freeze(["width", "leading"]),
+
+  ALIGNS: Object.freeze(["book", "start", "justify"]),
+  HYPHENS: Object.freeze(["normal", "limited"]),
   PARAGRAPHS: Object.freeze(["book", "spaced", "indented"]),
 
-  // Margins at one click. A preset leaves the paragraphs as they are.
+  // Margins at one click.
   PRESETS: Object.freeze({
     original: Object.freeze({ side: 40, block: 40, gap: 60, width: 0 }),
     airy: Object.freeze({ side: 90, block: 60, gap: 90, width: 34 }),
     wide: Object.freeze({ side: 150, block: 80, gap: 120, width: 30 })
   }),
+
+  // The text at one click. "recommended" follows what typographers advise
+  // for long reading on a screen: a typeface drawn for it, a line spacing
+  // of 1.4, and words cut neither often nor into stubs. Neither touches how
+  // the book aligns its text and separates its paragraphs.
+  TEXT_PRESETS: Object.freeze({
+    original: Object.freeze({ font: "", leading: 0, align: "book", hyphens: "normal" }),
+    recommended: Object.freeze({ font: "bundled:literata", leading: 140, align: "book", hyphens: "limited" })
+  }),
+
+  // What marks, in the page, a paragraph that the book centres or sets to
+  // the right: the choice of alignment leaves those alone. And the elements
+  // that can carry the mark, which are those the choice applies to.
+  KEEP_ALIGN: "data-zel-align",
+  ALIGNED: "p, [role=paragraph], li, dd, div, blockquote",
+
+  // Many books do not write their paragraphs as paragraphs, but as plain
+  // blocks holding text. The plugin marks those in the page, so that what is
+  // chosen for paragraphs, and the cutting of words, reaches them too. These
+  // are the blocks that can be such a paragraph, and what they must not hold.
+  PARAGRAPH_MARK: "data-zel-par",
+  PARAGRAPH_LIKE: "div, section, article",
+  BLOCKS: "p, div, ul, ol, dl, table, h1, h2, h3, h4, h5, h6, blockquote, section, article, aside, figure, pre, hr, header, footer, nav, form, address",
+  // What a book sets in fixed-width type by a class of its own, as it does a
+  // dispatch or a listing, is marked too: a typeface chosen leaves it alone,
+  // as it does code. These are the elements that can say so.
+  MONO_MARK: "data-zel-mono",
+  MONO_CANDIDATES: "[class], [style], font[face]",
+
+  // Prose is told from the lines of a poem, of a table of contents or of a
+  // title page by its length: among blocks side by side, at least this share
+  // must hold at least this many characters.
+  PROSE_LENGTH: 160,
+  PROSE_SHARE: 0.15,
+
+  // A word is not cut when it has fewer than six letters, nor closer than
+  // three letters to either of its ends.
+  HYPHEN_LIMIT: "6 3 3",
 
   // The one rule put inside the layer where the reader draws highlights. It
   // does nothing by itself: the cut it names exists only while the rules of
@@ -41,15 +90,20 @@ var EpubLayout = {
       let [least, most, step] = this.LIMITS[key];
       let value = Number(source[key]);
       if (!Number.isFinite(value)) return this.ORIGINAL[key];
-      if (key === "width" && value <= 0) return 0;
+      if (this.OPTIONAL.includes(key) && value <= 0) return 0;
       return Math.min(most, Math.max(least, Math.round(value / step) * step));
     };
+    let one = (key, among) => among.includes(source[key]) ? source[key] : this.ORIGINAL[key];
     return {
       side: number("side"),
       block: number("block"),
       gap: number("gap"),
       width: number("width"),
-      paragraphs: this.PARAGRAPHS.includes(source.paragraphs) ? source.paragraphs : this.ORIGINAL.paragraphs
+      font: this.fonts.clean(source.font),
+      leading: number("leading"),
+      align: one("align", this.ALIGNS),
+      hyphens: one("hyphens", this.HYPHENS),
+      paragraphs: one("paragraphs", this.PARAGRAPHS)
     };
   },
 
@@ -57,12 +111,63 @@ var EpubLayout = {
     return Object.keys(this.ORIGINAL).every(key => settings[key] === this.ORIGINAL[key]);
   },
 
-  // The name of the preset whose margins these are, if any.
-  presetOf(settings) {
-    for (let [name, preset] of Object.entries(this.PRESETS)) {
+  // Whether these settings treat as paragraphs the blocks a book uses in
+  // their place: those that change how paragraphs look or are cut.
+  treatsBlocks(settings) {
+    return settings.align !== "book" || settings.paragraphs !== "book" || settings.hyphens === "limited";
+  },
+
+  // Whether these settings need the page looked at, section by section: for
+  // what the book centres, for the blocks it uses as paragraphs, and for
+  // what it sets in fixed-width type.
+  needsMarks(settings) {
+    return this.treatsBlocks(settings) || !!settings.font;
+  },
+
+  // Whether a value of font-family, as the page computes it, asks for
+  // fixed-width type: by the generic name, or by a first name known for it.
+  fixedWidth(family) {
+    let names = String(family || "").split(",").map(name => name.trim().replace(/^["']|["']$/g, "").toLowerCase());
+    if (names.includes("monospace")) return true;
+    return /\b(courier|mono|monaco|menlo|consolas|typewriter)\b|mono$/.test(names[0] || "");
+  },
+
+  // The blocks under a node that are paragraphs in all but name: each holds
+  // text and no other block, no line break and no picture, and stands among
+  // blocks of running prose. Asks of the nodes only what any page gives.
+  paragraphs(root) {
+    if (!root) return [];
+    let inside = this.BLOCKS + ", br, img, svg, video, audio, iframe, object, canvas";
+    let apart = "p, [role=paragraph], h1, h2, h3, h4, h5, h6, [role=heading], li, dt, dd, table, figure, pre, nav, header, footer, aside";
+    let groups = new Map();
+    for (let node of root.querySelectorAll(this.PARAGRAPH_LIKE)) {
+      if (node.querySelector(inside) || node.closest(apart)) continue;
+      let length = String(node.textContent || "").trim().length;
+      if (!length) continue;
+      let group = groups.get(node.parentNode);
+      if (!group) groups.set(node.parentNode, group = []);
+      group.push({ node, length });
+    }
+    let found = [];
+    for (let group of groups.values()) {
+      let long = group.filter(one => one.length >= this.PROSE_LENGTH).length;
+      if (long && long >= group.length * this.PROSE_SHARE) found.push(...group.map(one => one.node));
+    }
+    return found;
+  },
+
+  // The name of the preset whose values these are, if any: among those for
+  // the margins, or those given.
+  presetOf(settings, presets = this.PRESETS) {
+    for (let [name, preset] of Object.entries(presets)) {
       if (Object.keys(preset).every(key => settings[key] === preset[key])) return name;
     }
     return null;
+  },
+
+  // The line spacing as it is said: 140 is 1.4 times the size of the text.
+  spacing(leading) {
+    return leading / 100;
   },
 
   // About how many characters a line of that width holds.
@@ -75,9 +180,16 @@ var EpubLayout = {
   css(raw) {
     let settings = this.normalize(raw);
     if (this.isOriginal(settings)) return "";
+    let rules = [...this.marginRules(settings), ...this.textRules(settings)];
+    return `@media screen {\n${rules.join("\n")}\n}\n`;
+  },
+
+  // The margins, the gap and the width of the lines. Nothing when they are
+  // Zotero's: a reader who only chose a typeface keeps Zotero's own layout.
+  marginRules(settings) {
+    if (this.presetOf(settings) === "original") return [];
     let paged = ":root:root:root body.flow-mode-paginated:not(.fixed-layout)";
     let scrolled = ":root:root:root body.flow-mode-scrolled:not(.fixed-layout)";
-    let text = "body:not(.fixed-layout) replaced-body";
     let rules = [
       // A margin never takes more than a share of the window, so that some
       // text is left in a small one. Whole pixels throughout: the reader
@@ -141,15 +253,69 @@ var EpubLayout = {
     if (settings.width) {
       rules.push(`${scrolled} > .sections > .section-container { max-inline-size: round(down, var(--zel-max), 1px); }`);
     }
+    return rules;
+  },
+
+  // The typeface, the line spacing, the alignment, the cutting of words and
+  // the paragraphs.
+  textRules(settings) {
+    let book = "body:not(.fixed-layout) replaced-body";
+    let text = ":root:root:root " + book;
+    let headings = ":is(h1, h2, h3, h4, h5, h6, [role=heading])";
+    // A paragraph, as the book writes it or as the plugin found it.
+    let paragraph = `:is(p, [role=paragraph], [${this.PARAGRAPH_MARK}])`;
+    let found = `[${this.PARAGRAPH_MARK}]`;
+    let rules = [];
+    if (settings.font) {
+      // The running text takes the typeface, and so does what inherits it.
+      // A heading the book gives a typeface of its own keeps it, and code
+      // stays in its fixed-width type.
+      let running = ":is(p, [role=paragraph], li, dt, dd, div, section, article, aside, main, blockquote, center, address, td, th, caption, figcaption,"
+        + " a, i, em, cite, q, b, strong, small, big, span, font, u, s, ins, del, mark, abbr, dfn, sub, sup, label)";
+      let spared = `:not(${headings} *, pre, pre *, code, code *, kbd, samp, tt, math *, [${this.MONO_MARK}], [${this.MONO_MARK}] *)`;
+      rules.push(`${text}, ${text} ${running}${spared} { font-family: ${this.fonts.stack(settings.font)} !important; }`);
+    }
+    if (settings.leading) {
+      // Zotero gives every element the line spacing this names. Its own
+      // value depends on the typeface; this one is the plain multiple of the
+      // text size that typographers speak of, still widened for the scripts
+      // Zotero widens it for.
+      rules.push(`${text} { --content-line-height: calc(${this.spacing(settings.leading)} * var(--content-line-height-compensation, 1)) !important; }`);
+    }
+    if (settings.align !== "book") {
+      let value = settings.align === "justify" ? "justify" : "start";
+      // What the book centres or sets to the right carries a mark, put
+      // there by the plugin, and is left as the book has it. Tables and
+      // figures too.
+      let aligned = `:is(${this.ALIGNED}):not([${this.KEEP_ALIGN}], table *, figure *)`;
+      rules.push(`${text}, ${text} ${aligned} { text-align: ${value} !important; }`);
+      // Justified lines need words that can be cut, or the spaces between
+      // them grow: where the reader allows cutting, the book cannot refuse it.
+      if (value === "justify") rules.push(`:root:root.hyphenate ${book} ${aligned} { hyphens: auto !important; }`);
+    }
+    if (settings.hyphens === "limited") {
+      rules.push(`${text} { hyphenate-limit-chars: ${this.HYPHEN_LIMIT} !important; }`);
+    }
+    if (this.treatsBlocks(settings)) {
+      // Zotero lets words be cut in paragraphs written as such. The blocks a
+      // book uses in their place get the same, with the same weight: where
+      // the reader allows cutting, and unless the book says otherwise.
+      rules.push(`:root.hyphenate ${book} ${found} { hyphens: auto; }`);
+    }
     if (settings.paragraphs === "spaced") {
-      rules.push(`${text} :is(p, [role=paragraph]) { margin-block: 0 0.75em !important; text-indent: 0 !important; }`);
+      rules.push(`${text} ${paragraph} { margin-block: 0 0.75em !important; text-indent: 0 !important; }`);
     }
     else if (settings.paragraphs === "indented") {
-      rules.push(`${text} :is(p, [role=paragraph]) { margin-block: 0 !important; text-indent: 1.3em !important; }`);
-      rules.push(`${text} :is(h1, h2, h3, h4, h5, h6, [role=heading], hr, blockquote, figure) + :is(p, [role=paragraph]) { text-indent: 0 !important; }`);
+      rules.push(`${text} ${paragraph} { margin-block: 0 !important; text-indent: 1.3em !important; }`);
+      // A line the book centres, or sets to the right, would be pushed off its place.
+      rules.push(`${text} ${paragraph}[${this.KEEP_ALIGN}] { text-indent: 0 !important; }`);
+      rules.push(`${text} :is(h1, h2, h3, h4, h5, h6, [role=heading], hr, blockquote, figure) + ${paragraph} { text-indent: 0 !important; }`);
     }
-    return `@media screen {\n${rules.join("\n")}\n}\n`;
+    return rules;
   }
 };
+
+// The typefaces a setting can name.
+EpubLayout.fonts = typeof EpubLayoutFonts !== "undefined" ? EpubLayoutFonts : require("./fonts.js");
 
 if (typeof module !== "undefined") module.exports = EpubLayout;

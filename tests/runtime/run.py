@@ -180,7 +180,9 @@ def main():
     if not os.path.exists(options.zotero) and not shutil.which(options.zotero):
         sys.exit("Zotero was not found at %s: give its path with --zotero" % options.zotero)
 
-    root = os.path.realpath(tempfile.mkdtemp(prefix="epub-layout-runtime-"))
+    # A space and an accent in the path, as real profiles have ("Application Support"): what the plugin
+    # reads from its own file must not depend on where Zotero keeps it.
+    root = os.path.realpath(tempfile.mkdtemp(prefix="epub-layout runtime é-"))
     for name in ("profile", "data", "home", "out"):
         os.makedirs(os.path.join(root, name))
     with open(os.path.join(root, "profile", "user.js"), "w", encoding="utf-8") as handle:

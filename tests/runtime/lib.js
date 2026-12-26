@@ -60,12 +60,19 @@ const setMode = async (reader, flow, spread) => {
 };
 
 // ---- Settings ----
-const ORIGINAL = { side: 40, block: 40, gap: 60, width: 0, paragraphs: "book" };
+const ORIGINAL = { side: 40, block: 40, gap: 60, width: 0, font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book" };
+// Zotero's own setting for cutting words at the end of a line.
+const HYPHENATE = "reader.ebookHyphenate";
 const stored = () => Object.fromEntries(Object.keys(ORIGINAL).map(key => [key, Zotero.Prefs.get("epubLayout." + key)]));
 // As the configuration editor would change them.
 const store = async values => {
   for (let [key, value] of Object.entries(values)) Zotero.Prefs.set("epubLayout." + key, value);
   await settle();
+};
+// Everything as Zotero has it.
+const reset = async () => {
+  Zotero.Prefs.set(HYPHENATE, true);
+  await store(ORIGINAL);
 };
 
 // ---- What the page looks like ----
@@ -77,6 +84,8 @@ const measure = view => {
   let bodyStyle = pageWindow.getComputedStyle(body), sectionsStyle = pageWindow.getComputedStyle(sections);
   let columns = new Map();
   for (let block of sections.querySelectorAll("p, h1, h2")) {
+    // What sits in a table is narrower than its column.
+    if (block.closest("table")) continue;
     for (let box of block.getClientRects()) {
       if (box.right <= 0 || box.left >= pageWindow.innerWidth || box.width < 40) continue;
       let left = Math.round(box.left);
@@ -94,6 +103,29 @@ const measure = view => {
   };
 };
 
+// How a piece of the book's text looks: its typeface, its line spacing as a
+// multiple of its size, its alignment, and how its words are cut.
+const look = (view, selector) => {
+  let node = view._iframeDocument.querySelector(selector);
+  if (!node) return null;
+  let style = view._iframeWindow.getComputedStyle(node);
+  return {
+    font: style.fontFamily,
+    spacing: Math.round(parseFloat(style.lineHeight) / parseFloat(style.fontSize) * 1000) / 1000,
+    align: style.textAlign,
+    hyphens: style.hyphens,
+    limit: style.getPropertyValue("hyphenate-limit-chars"),
+    kept: node.hasAttribute("data-zel-align")
+  };
+};
+// The typefaces the plugin put in a page, as "name style weights state".
+const faces = page => [...page.fonts].map(face => [String(face.family).replace(/"/g, ""), face.style, face.weight, face.status].join(" "));
+// Go to a chapter of the book by the name of its file.
+const goTo = async (reader, href) => {
+  viewOf(reader).navigate(Cu.cloneInto({ href }, reader._iframeWindow));
+  await settle();
+};
+
 // ---- The appearance popup ----
 const popupOf = async (reader, open = true) => {
   reader._internalReader.toggleAppearancePopup(open);
@@ -101,14 +133,27 @@ const popupOf = async (reader, open = true) => {
   return reader._iframeWindow.document.querySelector(".appearance-popup");
 };
 const groupOf = reader => reader._iframeWindow.document.getElementById("epub-layout-group");
-const rows = reader => Object.fromEntries([...groupOf(reader).querySelectorAll(".zel-row")].map(row => {
+// The sliders of one of the two tabs, as "position [what is written beside]".
+const rows = (reader, panel = "margins") => Object.fromEntries([...groupOf(reader).querySelectorAll(`.zel-panel[data-panel="${panel}"] .zel-row`)].map(row => {
   let input = row.querySelector("input");
   return [row.dataset.setting, input.value + " [" + row.querySelector(".value").textContent + "]" + (input.disabled ? " off" : "")];
 }));
-const active = reader => [...groupOf(reader).querySelectorAll(".zel-choice button.active")].map(button => button.dataset.value);
+// Which button of each choice is marked as in use.
+const active = reader => Object.fromEntries([...groupOf(reader).querySelectorAll(".zel-choice")].map(row =>
+  [row.dataset.setting, row.querySelector("button.active")?.dataset.value ?? null]));
+const showTab = async (reader, name) => {
+  groupOf(reader).querySelector(`.zel-tabs button[data-value="${name}"]`).click();
+  await sleep(150);
+};
+// A control can only be used once its tab is the one shown.
+const reveal = async (reader, node) => {
+  let panel = node.closest(".zel-panel");
+  if (panel?.hidden) await showTab(reader, panel.dataset.panel);
+};
 // Move a slider as the mouse does: the value changes while it is held, and is let go at the end.
 const slide = async (reader, key, value, release = true) => {
   let input = reader._iframeWindow.document.getElementById("epub-layout-" + key);
+  await reveal(reader, input);
   input.focus();
   input.value = String(value);
   input.dispatchEvent(new reader._iframeWindow.Event("input", { bubbles: true }));
@@ -119,6 +164,32 @@ const slide = async (reader, key, value, release = true) => {
   }
 };
 const press = async (reader, setting, value) => {
-  groupOf(reader).querySelector(`.zel-choice[data-setting="${setting}"] button[data-value="${value}"]`).click();
+  let button = groupOf(reader).querySelector(`.zel-choice[data-setting="${setting}"] button[data-value="${value}"]`);
+  await reveal(reader, button);
+  button.click();
   await settle();
+};
+// The list of typefaces: what it offers, as headings ("# ...") and names, the one in use marked with a star.
+const fontList = reader => [...groupOf(reader).querySelectorAll(".zel-font-list > *")].map(node =>
+  node.classList.contains("zel-font-heading") ? "# " + node.textContent : node.textContent + (node.getAttribute("aria-selected") === "true" ? " *" : ""));
+const fontOption = (reader, value) => [...groupOf(reader).querySelectorAll(".zel-font-option")].find(option => option.dataset.value === value);
+const openFonts = async (reader, open = true) => {
+  let button = groupOf(reader).querySelector(".zel-font-button");
+  await reveal(reader, button);
+  if ((button.getAttribute("aria-expanded") === "true") !== open) button.click();
+  await sleep(150);
+};
+const pickFont = async (reader, value) => {
+  await openFonts(reader);
+  fontOption(reader, value).click();
+  await settle();
+};
+// Type in the search field of the list.
+const searchFonts = async (reader, query) => {
+  await openFonts(reader);
+  let field = groupOf(reader).querySelector(".zel-font-search");
+  field.focus();
+  field.value = query;
+  field.dispatchEvent(new reader._iframeWindow.Event("input", { bubbles: true }));
+  await sleep(150);
 };

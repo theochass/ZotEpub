@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "EPUB Layout",
-  "version": "0.1.0",
-  "description": "Margins, column spacing, line width and paragraph spacing for EPUBs in Zotero's reader.",
+  "version": "0.3.0",
+  "description": "Typefaces, line spacing, alignment, hyphenation and margins for EPUBs in Zotero's reader.",
   "applications": {
     "zotero": {
       "id": "epub-layout@local.zotero.plugins",

@@ -9,7 +9,7 @@ let plugin = Zotero.EpubLayout;
 check("the plugin is within reach of Zotero's console", !!plugin && plugin.running === true && typeof plugin.fontProblem === "function");
 let page = view._iframeDocument, readerDocument = reader._iframeWindow.document;
 let plain = "replaced-body p:not([class])";
-let chosen = '"EPUB Layout Literata", "Literata", serif';
+let chosen = '"ZotEpub Literata", "Literata", serif';
 // The families a piece of text is really drawn with, as what lays the text out reports them: the rules alone do not tell.
 let drawnWith = (selector, where = page) => {
   let node = where.querySelector(selector);
@@ -35,10 +35,10 @@ for (let entry of plugin.fonts.BUNDLED) {
   await settled(entry.id);
   await sleep(150);
   let used = [drawnWith(plain), drawnWith(plain + " em"), drawnWith(plain + " strong")];
-  let right = record(entry.id)?.status === "loaded" && used.every(names => names?.length === 1 && names[0] === "EPUB Layout " + entry.name);
+  let right = record(entry.id)?.status === "loaded" && used.every(names => names?.length === 1 && names[0] === "ZotEpub " + entry.name);
   if (!right) wrong.push([entry.id, record(entry.id), used]);
 }
-same("each of the ten typefaces is what the text is drawn with: upright, italic and bold", wrong, []);
+same("each of the plugin's typefaces is what the text is drawn with: upright, italic and bold", wrong, []);
 same("the page holds every file of every typeface it was given, once", faces(page).length, plugin.fonts.BUNDLED.reduce((sum, entry) => sum + entry.files.length, 0));
 
 // ---- Two ways to read a file ----
@@ -61,7 +61,7 @@ forget();
 plugin.ways = ["file"];
 await store({ font: "bundled:literata" });
 await settled("literata");
-same("a page that does not take the bytes gets them as a file of its own, and draws with it", [record("literata")?.status, drawnWith(plain)], ["loaded", ["EPUB Layout Literata"]]);
+same("a page that does not take the bytes gets them as a file of its own, and draws with it", [record("literata")?.status, drawnWith(plain)], ["loaded", ["ZotEpub Literata"]]);
 
 // ---- A page that takes it neither way ----
 await store({ font: "" });
@@ -85,13 +85,16 @@ await until(() => spent(page) && spent(readerDocument), 12000);
 await sleep(300);
 same("it is offered three times in all, then left alone", [record("literata")?.tries, record("literata")?.status, spent(readerDocument)], [3, "failed", true]);
 let logged = errors();
-check("each failure is written in Zotero's log, under the plugin's name", logged.length >= 3 && logged.every(line => line.includes("EPUB Layout")), logged);
+check("each failure is written in Zotero's log, under the plugin's name", logged.length >= 3 && logged.every(line => line.includes("ZotEpub")), logged);
 
-// With a copy of the typeface on the computer, the rules name it and there is nothing to say.
+// With a copy of the typeface on the computer, the rules name it, and that is said without alarm.
 plugin.fonts.has = (installed, name) => name === "Literata" || has.call(plugin.fonts, installed, name);
 plugin.applyAll();
 await settle();
-same("with a copy of it on the computer, the rules name that copy, and nothing is said", [look(view, plain).font, note.hidden], [chosen, true]);
+same("with a copy of it on the computer, the rules name that copy, and the note says so quietly",
+  [look(view, plain).font, note.hidden, note.classList.contains("info"), note.textContent.includes("Literata"), plugin.fontProblem(plugin.states.get(reader._iframeWindow))],
+  [chosen, false, true, true, ""]);
+check("the note then gives the page's own words for why, when pointed at", note.title.includes("ZotEpub"), note.title);
 plugin.fonts.has = () => false;
 plugin.applyAll();
 await settle();
@@ -104,8 +107,8 @@ await pickFont(reader, "bundled:literata");
 await until(() => record("literata")?.status === "loaded", 8000);
 await settle();
 same("choosing it again offers it once more: it comes, the text is drawn with it, and the note goes",
-  [record("literata")?.status, record("literata")?.tries, drawnWith(plain), look(view, plain).font, note.hidden], ["loaded", 1, ["EPUB Layout Literata"], chosen, true]);
-same("the name on the button is drawn with it as well", drawnWith("#epub-layout-group .zel-font-button .name", readerDocument), ["EPUB Layout Literata"]);
+  [record("literata")?.status, record("literata")?.tries, drawnWith(plain), look(view, plain).font, note.hidden], ["loaded", 1, ["ZotEpub Literata"], chosen, true]);
+same("the name on the button is drawn with it as well", drawnWith("#epub-layout-group .zel-font-button .name", readerDocument), ["ZotEpub Literata"]);
 
 // ---- A typeface of the computer that is not there ----
 await store({ font: "No Such Typeface 123" });

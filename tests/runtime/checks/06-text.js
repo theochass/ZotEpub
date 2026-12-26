@@ -12,24 +12,24 @@ let fontOf = selector => look(view, selector)?.font;
 
 let stock = look(view, plain);
 same("Zotero sets the text justified, with words cut", [stock.align, stock.hyphens, stock.limit], ["justify", "auto", "auto"]);
-check("in its own typeface, with a line spacing that follows it", !stock.font.includes("EPUB Layout") && stock.spacing > 1.45 && stock.spacing < 1.75, stock);
+check("in its own typeface, with a line spacing that follows it", !stock.font.includes("ZotEpub") && stock.spacing > 1.45 && stock.spacing < 1.75, stock);
 
 // ---- A typeface that comes with the plugin ----
 let place = measure(view).place;
 await store({ font: "bundled:literata" });
 await until(() => fontOf(plain)?.includes("Literata"), 6000);
-same("the running text takes the typeface chosen", fontOf(plain), '"EPUB Layout Literata", "Literata", serif');
-same("and so does a heading the book gives none", fontOf("replaced-body h1"), '"EPUB Layout Literata", "Literata", serif');
-same("the page holds its two styles, each in every weight", faces(page), ["EPUB Layout Literata normal 200 900 loaded", "EPUB Layout Literata italic 200 900 loaded"]);
+same("the running text takes the typeface chosen", fontOf(plain), '"ZotEpub Literata", "Literata", serif');
+same("and so does a heading the book gives none", fontOf("replaced-body h1"), '"ZotEpub Literata", "Literata", serif');
+same("the page holds its two styles, each in every weight", faces(page), ["ZotEpub Literata normal 200 900 loaded", "ZotEpub Literata italic 200 900 loaded"]);
 same("the place in the book is kept", measure(view).place, place);
 let laid = measure(view);
 check("a typeface alone brings no layout rule: the margins stay Zotero's", laid.styled && !laid.clipped && laid.side === "40px" && laid.gap === "60px", laid);
 await store({ font: "bundled:source-serif-4" });
 await until(() => fontOf(plain)?.includes("Source Serif"), 6000);
-same("a name with a figure in it is taken too", fontOf(plain), '"EPUB Layout Source Serif 4", "Source Serif 4", serif');
+same("a name with a figure in it is taken too", fontOf(plain), '"ZotEpub Source Serif 4", "Source Serif 4", serif');
 await store({ font: "bundled:atkinson-hyperlegible-next" });
 await until(() => fontOf(plain)?.includes("Atkinson"), 6000);
-same("a typeface without serifs falls back on one of its kind", fontOf(plain), '"EPUB Layout Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next", sans-serif');
+same("a typeface without serifs falls back on one of its kind", fontOf(plain), '"ZotEpub Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next", sans-serif');
 same("each typeface is put in the page once", faces(page).length, 6);
 await store({ font: "bundled:literata" });
 await settle();
@@ -37,10 +37,10 @@ same("and going back to one adds nothing", faces(page).length, 6);
 
 // ---- What a typeface leaves alone ----
 await goTo(reader, "chapitre-06.xhtml");
-same("emphasis follows the text", [fontOf(`${plain} em`), fontOf(`${plain} strong`)], ['"EPUB Layout Literata", "Literata", serif', '"EPUB Layout Literata", "Literata", serif']);
+same("emphasis follows the text", [fontOf(`${plain} em`), fontOf(`${plain} strong`)], ['"ZotEpub Literata", "Literata", serif', '"ZotEpub Literata", "Literata", serif']);
 same("a heading the book gives a typeface keeps it", fontOf("replaced-body h2.affiche"), '"Courier New", monospace');
 same("and code stays in fixed-width type", [fontOf("replaced-body pre"), fontOf("replaced-body pre code")], ["monospace", "monospace"]);
-same("a table takes the typeface", fontOf("replaced-body td p"), '"EPUB Layout Literata", "Literata", serif');
+same("a table takes the typeface", fontOf("replaced-body td p"), '"ZotEpub Literata", "Literata", serif');
 
 // ---- A name that is no typeface ----
 await store({ font: 'x"; } body { display: none' });
@@ -98,14 +98,14 @@ same("text aligned to the left keeps to what the book says", look(view, "p.nocut
 await store({ font: "bundled:literata", leading: 140, align: "justify", hyphens: "limited", paragraphs: "indented", side: 150, gap: 100 });
 await until(() => fontOf(plain)?.includes("Literata"), 6000);
 let all = look(view, plain);
-same("every setting holds beside the others", [all.font, all.spacing, all.align, all.limit, measure(view).side], ['"EPUB Layout Literata", "Literata", serif', 1.4, "justify", "6 3", "150px"]);
+same("every setting holds beside the others", [all.font, all.spacing, all.align, all.limit, measure(view).side], ['"ZotEpub Literata", "Literata", serif', 1.4, "justify", "6 3", "150px"]);
 let internal = reader._internalReader;
 internal.toggleVerticalSplit(true);
 await until(() => internal._secondaryView?._iframeDocument?.getElementById("epub-layout-style"), 8000);
 await settle();
 let second = internal._secondaryView;
 let other = second && look(second, plain);
-check("the second half of a split view gets the typeface and the rest", !!other && other.font === '"EPUB Layout Literata", "Literata", serif' && other.spacing === 1.4 && other.align === "justify"
+check("the second half of a split view gets the typeface and the rest", !!other && other.font === '"ZotEpub Literata", "Literata", serif' && other.spacing === 1.4 && other.align === "justify"
   && faces(second._iframeDocument).length === 2, other);
 internal.toggleVerticalSplit(false);
 await settle();

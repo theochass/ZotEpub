@@ -23,11 +23,11 @@ same("the labels of the margins are in Zotero's language", labels("margins"),
   french ? ["Préréglages", "Marges latérales", "Marges haut et bas", "Espace entre les colonnes", "Largeur maximale des lignes"]
     : ["Presets", "Side margins", "Top and bottom margins", "Space between columns", "Maximum line width"]);
 same("and so are those of the text", labels("text"),
-  french ? ["Préréglages", "Police", "Interligne", "Alignement", "Césure", "Paragraphes"]
-    : ["Presets", "Typeface", "Line spacing", "Alignment", "Hyphenation", "Paragraphs"]);
+  french ? ["Préréglages", "Police", "Taille des lettres", "Interligne", "Alignement", "Césure", "Paragraphes"]
+    : ["Presets", "Typeface", "Letter size", "Line spacing", "Alignment", "Hyphenation", "Paragraphs"]);
 same("the sliders show Zotero's values", rows(reader), { side: "40 [40 px]", block: "40 [40 px]", gap: "60 [60 px]", width: "52 [Auto]" });
 same("and each choice marks what is in use", active(reader),
-  { tab: "margins", textPreset: "original", align: "book", hyphenation: "normal", paragraphs: "book", preset: "original" });
+  { scope: "all", tab: "margins", textPreset: "original", size: "even", align: "book", hyphenation: "normal", paragraphs: "book", preset: "original" });
 
 await slide(reader, "side", 130, false);
 same("while a slider is held, the page follows", measure(view).side, "130px");

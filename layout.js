@@ -6,7 +6,7 @@ var EpubLayout = {
   // adds nothing to the page.
   ORIGINAL: Object.freeze({
     side: 40, block: 40, gap: 60, width: 0,
-    font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book"
+    font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book", size: "even"
   }),
 
   // [least, most, step]. Margins and the gap are in pixels. The width of a
@@ -28,6 +28,15 @@ var EpubLayout = {
   ALIGNS: Object.freeze(["book", "start", "justify"]),
   HYPHENS: Object.freeze(["normal", "limited"]),
   PARAGRAPHS: Object.freeze(["book", "spaced", "indented"]),
+  // How large a typeface chosen is drawn: every one with small letters of
+  // the same height, or each as its designer sized it.
+  SIZES: Object.freeze(["even", "natural"]),
+
+  // The height of the small letters that "even" gives every typeface, as a
+  // share of the text size. Typefaces differ much in this: at the same text
+  // size a Garamond has letters a fifth smaller than Literata. One half is
+  // about what Literata, Atkinson Hyperlegible and Georgia have of themselves.
+  EVEN_X_HEIGHT: 0.5,
 
   // Margins at one click.
   PRESETS: Object.freeze({
@@ -103,12 +112,14 @@ var EpubLayout = {
       leading: number("leading"),
       align: one("align", this.ALIGNS),
       hyphens: one("hyphens", this.HYPHENS),
-      paragraphs: one("paragraphs", this.PARAGRAPHS)
+      paragraphs: one("paragraphs", this.PARAGRAPHS),
+      size: one("size", this.SIZES)
     };
   },
 
+  // How typefaces are sized changes nothing while none is chosen.
   isOriginal(settings) {
-    return Object.keys(this.ORIGINAL).every(key => settings[key] === this.ORIGINAL[key]);
+    return Object.keys(this.ORIGINAL).every(key => key === "size" || settings[key] === this.ORIGINAL[key]);
   },
 
   // Whether these settings treat as paragraphs the blocks a book uses in
@@ -274,6 +285,10 @@ var EpubLayout = {
         + " a, i, em, cite, q, b, strong, small, big, span, font, u, s, ins, del, mark, abbr, dfn, sub, sup, label)";
       let spared = `:not(${headings} *, pre, pre *, code, code *, kbd, samp, tt, math *, [${this.MONO_MARK}], [${this.MONO_MARK}] *)`;
       rules.push(`${text}, ${text} ${running}${spared} { font-family: ${this.fonts.stack(settings.font)} !important; }`);
+      // Drawn so that its small letters have the same height whatever the
+      // typeface: choosing another does not make the text look smaller or
+      // larger. The spacing of the lines, counted from the text size, stays.
+      if (settings.size === "even") rules.push(`${text} { font-size-adjust: ${this.EVEN_X_HEIGHT} !important; }`);
     }
     if (settings.leading) {
       // Zotero gives every element the line spacing this names. Its own

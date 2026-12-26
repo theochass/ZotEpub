@@ -1,12 +1,16 @@
 {
   "manifest_version": 2,
-  "name": "EPUB Layout",
-  "version": "0.3.0",
+  "name": "ZotEpub",
+  "version": "0.4.0",
   "description": "Typefaces, line spacing, alignment, hyphenation and margins for EPUBs in Zotero's reader.",
+  "icons": {
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png"
+  },
   "applications": {
     "zotero": {
       "id": "epub-layout@local.zotero.plugins",
-      "update_url": "https://github.com/theochass/ZoteroEpubLayout/releases/latest/download/updates.json",
+      "update_url": "https://github.com/theochass/ZotEpub/releases/latest/download/updates.json",
       "strict_min_version": "10.0",
       "strict_max_version": "10.*"
     }

@@ -85,7 +85,7 @@ await until(() => look(view, running)?.font.includes("Literata"), 8000);
 await settle();
 let opened = [look(view, running), look(view, "replaced-body p.epigraph")];
 same("a book opened with a typeface and an alignment chosen gets them, and its centred text stays centred",
-  opened.map(text => [text.font, text.spacing, text.align]), [['"EPUB Layout Literata", "Literata", serif', 1.4, "start"], ['"EPUB Layout Literata", "Literata", serif', 1.4, "center"]]);
+  opened.map(text => [text.font, text.spacing, text.align]), [['"ZotEpub Literata", "Literata", serif', 1.4, "start"], ['"ZotEpub Literata", "Literata", serif', 1.4, "center"]]);
 
 // Switched off, the plugin leaves nothing behind.
 await popupOf(reader, true);
@@ -99,7 +99,7 @@ check("switched off, the plugin gives the page back to Zotero", !off.styled && !
 check("and takes its controls out of the open popup", !readerDocument.getElementById("epub-layout-group") && !readerDocument.getElementById("epub-layout-ui"));
 check("as well as its rule for highlights", !view._iframeDocument.getElementById("annotation-overlay").shadowRoot.getElementById("epub-layout-style"));
 let afterwards = look(view, running);
-check("the text is Zotero's again: its typeface, its spacing, justified", !afterwards.font.includes("EPUB Layout") && afterwards.spacing > 1.45 && afterwards.align === "justify", afterwards);
+check("the text is Zotero's again: its typeface, its spacing, justified", !afterwards.font.includes("ZotEpub") && afterwards.spacing > 1.45 && afterwards.align === "justify", afterwards);
 let marks = [...view._sectionRenderers].reduce((sum, renderer) => sum + renderer.container.querySelectorAll("[data-zel-align], [data-zel-par], [data-zel-mono]").length + (renderer.container.hasAttribute("data-zel-marked") ? 1 : 0), 0);
 same("no mark is left in the book, nor a typeface in its page or in the reader's", [marks, faces(view._iframeDocument), faces(readerDocument)], [0, [], []]);
 await addon.enable();
@@ -108,7 +108,7 @@ await settle();
 let on = measure(view);
 check("switched on again, it lays out the book that is open", on.styled && on.side === "150px", on);
 same("with the typeface, the spacing and the alignment", [look(view, running).font, look(view, running).spacing, look(view, running).align, look(view, "replaced-body p.epigraph").align],
-  ['"EPUB Layout Literata", "Literata", serif', 1.4, "start", "center"]);
+  ['"ZotEpub Literata", "Literata", serif', 1.4, "start", "center"]);
 check("and puts its controls back in the open popup", !!readerDocument.getElementById("epub-layout-group"));
 await popupOf(reader, false);
 await reset();

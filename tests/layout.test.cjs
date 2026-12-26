@@ -130,7 +130,7 @@ test("and text settings that are Zotero's bring no text rule", () => {
 test("a typeface goes to the running text, not to code nor to headings that have their own", () => {
   let css = Layout.css({ font: "bundled:literata" });
   let rule = css.split("\n").find(line => line.includes("font-family"));
-  assert.match(rule, /font-family: "EPUB Layout Literata", "Literata", serif !important;/);
+  assert.match(rule, /font-family: "ZotEpub Literata", "Literata", serif !important;/);
   // The text as a whole first: what the book gives no typeface inherits it, headings included.
   assert.ok(rule.startsWith(":root:root:root body:not(.fixed-layout) replaced-body, "));
   assert.match(rule, /:is\(p, \[role=paragraph\], li, /);
@@ -299,16 +299,35 @@ test("both languages have the same words", () => {
     for (let name of Object.keys(Layout.TEXT_PRESETS)) assert.ok(Strings[language].textPresets[name] && Strings[language].textPresetTips[name], name);
     for (let name of Layout.ALIGNS) assert.ok(Strings[language].alignChoices[name] && Strings[language].alignTips[name], name);
     for (let name of ["none", ...Layout.HYPHENS]) assert.ok(Strings[language].hyphenChoices[name] && Strings[language].hyphenTips[name], name);
-    for (let key of ["side", "block", "gap", "width", "font", "leading", "align", "hyphens", "paragraphs"]) assert.ok(Strings[language][key], key);
+    for (let key of ["side", "block", "gap", "width", "font", "leading", "align", "hyphens", "paragraphs", "size", "scope"]) assert.ok(Strings[language][key], key);
+    for (let name of Layout.SIZES) assert.ok(Strings[language].sizeChoices[name] && Strings[language].sizeTips[name], name);
+    for (let name of ["all", "book"]) assert.ok(Strings[language].scopes[name] && Strings[language].scopeTips[name], name);
+    for (let entry of Layout.fonts.BUNDLED) assert.ok(Strings[language].fontNotes[entry.id], entry.id);
+    for (let key of ["fontFailed", "fontAbsent", "fontCopy"]) assert.ok(Strings[language][key].includes("{name}"), key);
     assert.ok(Strings[language].pixels.includes("{n}") && Strings[language].characters.includes("{n}"));
   }
+});
+
+test("a typeface chosen is drawn with small letters of one height, unless each is to keep its own size", () => {
+  let adjust = settings => Layout.css(settings).split("\n").filter(line => line.includes("font-size-adjust"));
+  assert.deepEqual(adjust({ font: "bundled:eb-garamond" }), [":root:root:root body:not(.fixed-layout) replaced-body { font-size-adjust: 0.5 !important; }"]);
+  assert.deepEqual(adjust({ font: "Charter", size: "even" }).length, 1);
+  assert.deepEqual(adjust({ font: "bundled:eb-garamond", size: "natural" }), []);
+  // Nothing of the kind while no typeface is chosen: the book is then as Zotero shows it.
+  assert.deepEqual(adjust({ leading: 140, size: "even" }), []);
+  assert.equal(Layout.css({ size: "natural" }), "");
+  assert.equal(Layout.css({ size: "even" }), "");
+  // What cannot be read is the default.
+  assert.equal(Layout.normalize({ size: "huge" }).size, "even");
+  assert.equal(Layout.normalize({ size: "natural" }).size, "natural");
+  assert.ok(Layout.EVEN_X_HEIGHT > 0.4 && Layout.EVEN_X_HEIGHT < 0.6);
 });
 
 test("the package holds every file the plugin loads", () => {
   let build = fs.readFileSync(path.join(root, "scripts", "build.py"), "utf8");
   let bootstrap = fs.readFileSync(path.join(root, "bootstrap.js"), "utf8");
   let loaded = [...bootstrap.matchAll(/"([a-z]+\.js)"/g)].map(match => match[1]);
-  assert.deepEqual(loaded, ["strings.js", "fonts.js", "layout.js", "plugin.js"]);
+  assert.deepEqual(loaded, ["strings.js", "fonts.js", "layout.js", "books.js", "plugin.js"]);
   for (let file of [...loaded, "bootstrap.js", "prefs.js", "manifest.json"]) {
     assert.ok(build.includes(`"${file}"`), file);
     assert.ok(fs.existsSync(path.join(root, file)), file);
@@ -316,4 +335,21 @@ test("the package holds every file the plugin loads", () => {
   let manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
   assert.equal(manifest.applications.zotero.id, "epub-layout@local.zotero.plugins");
+});
+
+test("the plugin has an icon, in the two sizes Zotero asks for", () => {
+  let manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
+  let build = fs.readFileSync(path.join(root, "scripts", "build.py"), "utf8");
+  assert.deepEqual(manifest.icons, { 48: "icons/icon-48.png", 96: "icons/icon-96.png" });
+  for (let [size, file] of Object.entries(manifest.icons)) {
+    assert.ok(build.includes(`"${file}"`), file);
+    // A PNG file says its width and height right after its signature.
+    let bytes = fs.readFileSync(path.join(root, file));
+    assert.equal(bytes.subarray(1, 4).toString("latin1"), "PNG", file);
+    assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [Number(size), Number(size)], file);
+  }
+  // The drawing they are made from, which the README shows.
+  let drawing = fs.readFileSync(path.join(root, "icons", "icon.svg"), "utf8");
+  assert.match(drawing, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 96 96"/);
+  assert.equal(/<script|href=|url\((?!#)/.test(drawing), false, "the drawing stands alone");
 });

@@ -4,7 +4,9 @@
 // appearance popup.
 var EpubLayoutPlugin = class {
   static PREF = "epubLayout.";
-  static KEYS = ["side", "block", "gap", "width", "font", "leading", "align", "hyphens", "paragraphs"];
+  static KEYS = ["side", "block", "gap", "width", "font", "leading", "align", "hyphens", "paragraphs", "size"];
+  // Where the books that have settings of their own are kept.
+  static BOOKS = "books";
   static TABS = ["text", "margins"];
   // Zotero's own setting for cutting words, shown here beside the others.
   static HYPHENATE = "reader.ebookHyphenate";
@@ -53,7 +55,10 @@ var EpubLayoutPlugin = class {
 #epub-layout-group .zel-font-button .mark { flex: none; color: var(--fill-secondary); font-size: 10px; transition: transform .1s; }
 #epub-layout-group .zel-font-button[aria-expanded=true] .mark { transform: rotate(180deg); }
 #epub-layout-group .zel-font-note { margin: 0; color: var(--accent-orange, #c4601d); font-size: 11px; line-height: 1.35; }
+#epub-layout-group .zel-font-note.info { color: var(--fill-secondary); }
 #epub-layout-group .zel-font-note[hidden] { display: none; }
+#epub-layout-group .zel-pick.off label, #epub-layout-group .zel-pick.off .zel-choice { opacity: .45; }
+#epub-layout-group .zel-pick[hidden] { display: none; }
 #epub-layout-group .zel-font-panel { display: flex; flex-direction: column; gap: 4px; }
 #epub-layout-group .zel-font-panel[hidden] { display: none; }
 #epub-layout-group .zel-font-list { display: flex; flex-direction: column; max-height: 264px; padding: 2px; overflow-y: auto; border-radius: 6px; background: var(--fill-quinary); }
@@ -72,7 +77,7 @@ var EpubLayoutPlugin = class {
 .appearance-popup:has(> #epub-layout-group) > * { flex-shrink: 0; }
 `;
 
-  constructor({ Zotero, Components, ChromeUtils, pluginID, rootURI, layout, strings }) {
+  constructor({ Zotero, Components, ChromeUtils, pluginID, rootURI, layout, books, strings }) {
     this.Zotero = Zotero;
     this.Components = Components;
     this.ChromeUtils = ChromeUtils;
@@ -80,6 +85,7 @@ var EpubLayoutPlugin = class {
     this.pluginID = pluginID;
     this.rootURI = rootURI;
     this.layout = layout;
+    this.bookStore = books;
     this.fonts = layout.fonts;
     this.locale = String(Zotero.locale || "en");
     this.text = strings[this.locale.slice(0, 2).toLowerCase()] || strings.en;
@@ -89,9 +95,9 @@ var EpubLayoutPlugin = class {
     this.familiesAt = 0;
     this.running = false;
     this.saving = false;
-    this.settings = layout.normalize(layout.ORIGINAL);
-    this.css = "";
-    this.cssPlain = "";        // the same rules without the typeface, for a page that cannot have it
+    this.settings = layout.normalize(layout.ORIGINAL);   // what every book shares
+    this.books = new Map();    // a book -> the settings it has of its own
+    this.composed = new Map(); // settings -> the rules they make, once made
     this.tab = this.constructor.TABS[0];
   }
 
@@ -113,7 +119,7 @@ var EpubLayoutPlugin = class {
     // its state changes: the sign that there is something to look at.
     this.onToolbar = event => this.attach(event.reader);
     Zotero.Reader.registerEventListener("renderToolbar", this.onToolbar, this.pluginID);
-    this.prefObservers = this.constructor.KEYS.map(key =>
+    this.prefObservers = [...this.constructor.KEYS, this.constructor.BOOKS].map(key =>
       Zotero.Prefs.registerObserver(this.constructor.PREF + key, () => this.onPrefChange()));
     // Zotero applies its own setting itself: only the controls have to follow.
     this.prefObservers.push(Zotero.Prefs.registerObserver(this.constructor.HYPHENATE, () => this.running && this.applyAll()));
@@ -126,9 +132,8 @@ var EpubLayoutPlugin = class {
     Zotero.Reader.unregisterEventListener?.("renderToolbar", this.onToolbar);
     for (let symbol of this.prefObservers || []) Zotero.Prefs.unregisterObserver(symbol);
     this.prefObservers = [];
-    // Leave every open book as Zotero lays it out.
-    this.css = "";
-    this.cssPlain = "";
+    // Leave every open book as Zotero lays it out: with the plugin no longer
+    // running, a page is given no rules.
     for (let state of this.states.values()) {
       try {
         let gone = this.closed(state);
@@ -152,82 +157,156 @@ var EpubLayoutPlugin = class {
   // ---- Settings ----
 
   read() {
+    let { Zotero, layout } = this;
     let raw = {};
-    for (let key of this.constructor.KEYS) raw[key] = this.Zotero.Prefs.get(this.constructor.PREF + key);
-    this.settings = this.layout.normalize(raw);
-    this.compose();
+    for (let key of this.constructor.KEYS) raw[key] = Zotero.Prefs.get(this.constructor.PREF + key);
+    this.settings = layout.normalize(raw);
+    this.books = this.bookStore.parse(Zotero.Prefs.get(this.constructor.PREF + this.constructor.BOOKS), entry => layout.normalize(entry));
   }
 
-  // The rules for the settings as they are.
-  compose() {
-    this.css = this.layout.css(this.settings);
-    this.cssPlain = this.settings.font ? this.layout.css({ ...this.settings, font: "" }) : this.css;
+  // The rules that settings make: with the typeface chosen, and without it
+  // for a page that cannot have it. Made once for each set of values.
+  rules(settings) {
+    let key = JSON.stringify(settings);
+    let made = this.composed.get(key);
+    if (!made) {
+      if (this.composed.size >= 60) this.composed.clear();
+      let css = this.layout.css(settings);
+      made = { css, plain: settings.font ? this.layout.css({ ...settings, font: "" }) : css };
+      this.composed.set(key, made);
+    }
+    return made;
   }
 
-  save() {
-    // Zotero tells of each value as it is written: while several are, what
-    // is stored is half old and half new, and must not be read back.
+  // Zotero tells of each value as it is written: while several are, what is
+  // stored is half old and half new, and must not be read back.
+  storing(write) {
     this.saving = true;
     try {
-      for (let key of this.constructor.KEYS) {
-        if (this.Zotero.Prefs.get(this.constructor.PREF + key) !== this.settings[key]) {
-          this.Zotero.Prefs.set(this.constructor.PREF + key, this.settings[key]);
-        }
-      }
+      write();
     }
     finally {
       this.saving = false;
     }
   }
 
-  // New values, shown at once in every open book; kept only when asked.
-  set(changes, { save = true } = {}) {
-    let next = this.layout.normalize({ ...this.settings, ...changes });
-    let changed = JSON.stringify(next) !== JSON.stringify(this.settings);
-    this.settings = next;
-    this.compose();
+  save() {
+    let { Zotero } = this;
+    this.storing(() => {
+      for (let key of this.constructor.KEYS) {
+        if (Zotero.Prefs.get(this.constructor.PREF + key) !== this.settings[key]) {
+          Zotero.Prefs.set(this.constructor.PREF + key, this.settings[key]);
+        }
+      }
+    });
+  }
+
+  saveBooks() {
+    let { Zotero } = this;
+    let name = this.constructor.PREF + this.constructor.BOOKS;
+    let text = this.books.size ? this.bookStore.serialize(this.books) : "";
+    this.storing(() => {
+      if (Zotero.Prefs.get(name) !== text) Zotero.Prefs.set(name, text);
+    });
+  }
+
+  // ---- A book's own settings ----
+
+  // What names the book a reader shows; empty when that cannot be told.
+  bookOf(reader) {
+    try {
+      let item = this.Zotero.Items.get(reader.itemID);
+      return item ? this.bookStore.key(item.libraryID, item.key) : "";
+    }
+    catch (error) {
+      return "";
+    }
+  }
+
+  // The settings a reader's book has of its own, while they are in use.
+  own(state) {
+    let entry = state?.book ? this.books.get(state.book) : null;
+    return entry?.on ? entry : null;
+  }
+
+  // The settings in effect in a reader: its book's own, or those every book shares.
+  settingsOf(state) {
+    return this.own(state)?.settings || this.settings;
+  }
+
+  // Whether the controls of a reader change this book alone, or all books.
+  scope(state) {
+    return this.own(state) ? "book" : "all";
+  }
+
+  // Give a book settings of its own, which start as those it had; or have
+  // it follow the others again, its own being kept aside for another time.
+  setScope(state, scope) {
+    if (!state?.book || this.scope(state) === scope) return;
+    let entry = this.books.get(state.book);
+    if (scope === "book") {
+      this.books.set(state.book, { settings: entry ? entry.settings : { ...this.settings }, on: true, at: Date.now() });
+    }
+    else if (entry) this.books.set(state.book, { ...entry, on: false });
+    this.saveBooks();
+    this.applyAll();
+  }
+
+  // New values, shown at once: in every open book, or, from the controls of
+  // a book that has settings of its own, in that book. Kept only when asked.
+  set(changes, { save = true, state = null } = {}) {
+    let own = this.own(state);
+    let current = own ? own.settings : this.settings;
+    let next = this.layout.normalize({ ...current, ...changes });
+    let changed = JSON.stringify(next) !== JSON.stringify(current);
+    if (own) this.books.set(state.book, { settings: next, on: true, at: changed ? Date.now() : own.at });
+    else this.settings = next;
     // Choosing a typeface, even the same again, gives one that failed another chance.
     let revived = "font" in changes && this.revive();
     if (changed || revived) this.applyAll();
-    if (save) this.save();
+    if (!save) return;
+    if (own) this.saveBooks();
+    else this.save();
   }
 
   // A setting changed elsewhere: the configuration editor, or a sync of settings.
   onPrefChange() {
     if (!this.running || this.saving) return;
-    let before = JSON.stringify(this.settings);
+    let seen = () => JSON.stringify([this.settings, [...this.books]]);
+    let before = seen();
     this.read();
-    if (JSON.stringify(this.settings) !== before) this.applyAll();
+    if (seen() !== before) this.applyAll();
   }
 
   // How words are cut at the end of a line: not at all, as Zotero does, or
-  // more sparingly. The first is Zotero's own setting, the last is ours.
-  hyphenation() {
+  // more sparingly. The first is Zotero's own setting, for every book; the
+  // last is ours.
+  hyphenation(state = null) {
     if (this.Zotero.Prefs.get(this.constructor.HYPHENATE) === false) return "none";
-    return this.settings.hyphens;
+    return this.settingsOf(state).hyphens;
   }
 
-  setHyphenation(value) {
+  setHyphenation(value, state = null) {
     let { Zotero } = this;
     let allowed = value !== "none";
     if (Zotero.Prefs.get(this.constructor.HYPHENATE) !== allowed) Zotero.Prefs.set(this.constructor.HYPHENATE, allowed);
-    if (allowed) this.set({ hyphens: value });
+    if (allowed) this.set({ hyphens: value }, { state });
     else this.applyAll();
   }
 
   // The name of the text preset in effect, if any.
-  textPreset() {
+  textPreset(state = null) {
     // What was chosen for cutting words counts only while words are cut.
-    let effective = { ...this.settings, hyphens: this.hyphenation() === "limited" ? "limited" : "normal" };
+    let effective = { ...this.settingsOf(state), hyphens: this.hyphenation(state) === "limited" ? "limited" : "normal" };
     return this.layout.presetOf(effective, this.layout.TEXT_PRESETS);
   }
 
-  setTextPreset(name) {
+  setTextPreset(name, state = null) {
     let preset = this.layout.TEXT_PRESETS[name];
     if (!preset) return;
     // A preset that asks for fewer cut words needs words to be cut at all.
-    if (preset.hyphens === "limited") this.setHyphenation("limited");
-    this.set(preset);
+    if (preset.hyphens === "limited") this.setHyphenation("limited", state);
+    this.set(preset, { state });
   }
 
   showTab(name) {
@@ -298,6 +377,7 @@ var EpubLayoutPlugin = class {
       if (!state) {
         state = {
           reader, win, doc: null, observer: null, watching: false,
+          book: this.bookOf(reader),   // what names the book, for the settings it may have of its own
           typefaces: new Map(),   // a page -> which of the plugin's typefaces it has
           sections: new Map(),    // a page -> what watches its sections come and go
           fontsOpen: false, query: ""
@@ -376,17 +456,19 @@ var EpubLayoutPlugin = class {
     if (!page?.head || !page.body) return false;
     // A book written vertically, or laid out page by page by its publisher,
     // keeps Zotero's layout: the rules are for text that flows across.
-    let css = view.flow?._isVertical || view._isFixedLayout ? "" : this.css;
+    let settings = this.settingsOf(state);
+    let rules = this.rules(settings);
+    let css = !this.running || view.flow?._isVertical || view._isFixedLayout ? "" : rules.css;
     let id = this.constructor.STYLE_ID;
     let style = page.getElementById(id);
-    let marks = !!css && this.layout.needsMarks(this.settings);
+    let marks = !!css && this.layout.needsMarks(settings);
     // A typeface of the plugin's must be in the page before the rules that
     // name it, or the text would be laid out twice. A page that cannot have
     // it gets the other rules, and keeps the typeface it had.
-    let entry = css ? this.fonts.bundled(this.settings.font) : null;
+    let entry = css ? this.fonts.bundled(settings.font) : null;
     if (entry) {
       if (!this.typeface(state, page, view._iframeWindow, entry)) return false;
-      if (!this.usable(state, page, entry)) css = this.cssPlain;
+      if (!this.usable(state, page, entry)) css = rules.plain;
     }
     // The reader's own way of changing the layout without losing the place.
     // It runs in the reader's own window, which must be allowed to call the change.
@@ -452,7 +534,7 @@ var EpubLayoutPlugin = class {
     if (!state.sections.has(page)) {
       let arrived = () => {
         try {
-          if (this.running && this.layout.needsMarks(this.settings) && this.mark(state, view) && view.flow) view._handleViewUpdate?.();
+          if (this.running && this.layout.needsMarks(this.settingsOf(state)) && this.mark(state, view) && view.flow) view._handleViewUpdate?.();
         }
         catch (error) {
           if (!/dead object/.test(String(error))) this.Zotero.logError(error);
@@ -545,7 +627,7 @@ var EpubLayoutPlugin = class {
         problems.push(`${name}: ${error}`);
       }
     }
-    throw new Error(`EPUB Layout: cannot read ${path} (${problems.join("; ")})`);
+    throw new Error(`ZotEpub: cannot read ${path} (${problems.join("; ")})`);
   }
 
   readServed(path) {
@@ -624,7 +706,7 @@ var EpubLayoutPlugin = class {
       let family = this.fonts.ALIAS + entry.name;
       if (this.drawn(page, family) === false) {
         await this.Zotero.Promise.delay(300);
-        if (this.drawn(page, family) === false) throw new Error(`EPUB Layout: ${entry.name} was loaded, but the page does not draw with it`);
+        if (this.drawn(page, family) === false) throw new Error(`ZotEpub: ${entry.name} was loaded, but the page does not draw with it`);
       }
       record.status = "loaded";
       record.reason = "";
@@ -709,7 +791,7 @@ var EpubLayoutPlugin = class {
         if (url) win.URL.revokeObjectURL(url);
       }
     }
-    throw new Error(`EPUB Layout: the page did not take ${family} (${problems.join("; ")})`);
+    throw new Error(`ZotEpub: the page did not take ${family} (${problems.join("; ")})`);
   }
 
   // A promise that does not wait for ever.
@@ -782,24 +864,34 @@ var EpubLayoutPlugin = class {
     return this.families;
   }
 
-  // What to tell the reader about the typeface chosen, when the book cannot
-  // be shown in it: empty when all is well.
-  fontProblem(state) {
+  // What to tell the reader about the typeface chosen: that the book cannot
+  // be shown in it, or that it is shown in the computer's copy of it and
+  // not the plugin's. Null when all is well.
+  fontStatus(state) {
     let { fonts, text } = this;
-    let font = this.settings.font;
-    if (!font) return "";
+    let font = this.settingsOf(state).font;
+    if (!font) return null;
     let entry = fonts.bundled(font);
     if (!entry) {
-      return fonts.has(this.installed(), fonts.family(font)) ? "" : text.fontAbsent.replace("{name}", fonts.label(font));
+      if (fonts.has(this.installed(), fonts.family(font))) return null;
+      return { text: text.fontAbsent.replace("{name}", fonts.label(font)), warning: true, reason: "" };
     }
-    if (fonts.has(this.installed(), entry.name)) return "";
-    return this.fontReason(state) ? text.fontFailed.replace("{name}", entry.name) : "";
+    let reason = this.fontReason(state);
+    if (!reason) return null;
+    if (fonts.has(this.installed(), entry.name)) return { text: text.fontCopy.replace("{name}", entry.name), warning: false, reason };
+    return { text: text.fontFailed.replace("{name}", entry.name), warning: true, reason };
+  }
+
+  // The same, when the book is not shown in the typeface at all: empty otherwise.
+  fontProblem(state) {
+    let status = this.fontStatus(state);
+    return status?.warning ? status.text : "";
   }
 
   // Why the plugin's typeface in use is not in a page of this reader, as
   // the page itself said it: empty when it is there.
   fontReason(state) {
-    let entry = this.fonts.bundled(this.settings.font);
+    let entry = this.fonts.bundled(this.settingsOf(state).font);
     if (!entry) return "";
     for (let view of this.views(state)) {
       let record = state.typefaces.get(view._iframeDocument)?.get(entry.id);
@@ -865,7 +957,7 @@ var EpubLayoutPlugin = class {
   build(state, popup) {
     let doc = state.doc;
     let text = this.text;
-    let { LIMITS, OPTIONAL, PRESETS, TEXT_PRESETS, ALIGNS, PARAGRAPHS } = this.layout;
+    let { LIMITS, OPTIONAL, PRESETS, TEXT_PRESETS, ALIGNS, PARAGRAPHS, SIZES } = this.layout;
     let make = (name, className, content) => {
       let node = doc.createElement(name);
       if (className) node.className = className;
@@ -919,6 +1011,10 @@ var EpubLayoutPlugin = class {
 
     let group = make("div", "group");
     group.id = this.constructor.GROUP_ID;
+    // Whether what follows is for this book alone.
+    let scope = choice(text.scope, "scope", ["all", "book"].map(name => [name, text.scopes[name]]), text.scopeTips);
+    scope.classList.add("zel-scope");
+    group.append(scope);
     let tabs = buttons("tab", text.tabsLabel, this.constructor.TABS.map(name => [name, text.tabs[name]]));
     tabs.classList.add("zel-tabs");
     group.append(tabs);
@@ -958,6 +1054,9 @@ var EpubLayoutPlugin = class {
     fontNote.hidden = true;
     fontPick.append(fontLabel, fontButton, fontNote, fontPanel);
     words.append(fontPick);
+    let size = choice(text.size, "size", SIZES.map(name => [name, text.sizeChoices[name]]), text.sizeTips);
+    size.classList.add("zel-size");
+    words.append(size);
 
     let leading = slider("leading", text.leadingTip);
     leading.classList.add("resettable");
@@ -997,7 +1096,7 @@ var EpubLayoutPlugin = class {
     };
     // While a slider moves, the book follows; the value is kept when it is let go.
     group.addEventListener("input", event => {
-      if (event.target.type === "range") this.set(fromInput(event.target), { save: false });
+      if (event.target.type === "range") this.set(fromInput(event.target), { save: false, state });
       else if (event.target === search) {
         state.query = search.value;
         this.fillFonts(state, group);
@@ -1005,7 +1104,7 @@ var EpubLayoutPlugin = class {
       }
     });
     group.addEventListener("change", event => {
-      if (event.target.type === "range") this.set(fromInput(event.target));
+      if (event.target.type === "range") this.set(fromInput(event.target), { state });
     });
     group.addEventListener("keydown", event => {
       // From the search field: down into the names, or straight to the first one found.
@@ -1017,7 +1116,7 @@ var EpubLayoutPlugin = class {
       }
       else if (event.key === "Enter" && first && state.query.trim()) {
         event.preventDefault();
-        this.set({ font: first.dataset.value });
+        this.set({ font: first.dataset.value }, { state });
       }
     });
     group.addEventListener("click", event => {
@@ -1027,10 +1126,11 @@ var EpubLayoutPlugin = class {
         let setting = button.parentNode.dataset.setting;
         let value = button.dataset.value;
         if (setting === "tab") this.showTab(value);
-        else if (setting === "preset") this.set(PRESETS[value]);
-        else if (setting === "textPreset") this.setTextPreset(value);
-        else if (setting === "hyphenation") this.setHyphenation(value);
-        else this.set({ [setting]: value });
+        else if (setting === "scope") this.setScope(state, value);
+        else if (setting === "preset") this.set(PRESETS[value], { state });
+        else if (setting === "textPreset") this.setTextPreset(value, state);
+        else if (setting === "hyphenation") this.setHyphenation(value, state);
+        else this.set({ [setting]: value }, { state });
         return;
       }
       if (target.closest?.(".zel-font-button")) {
@@ -1041,13 +1141,13 @@ var EpubLayoutPlugin = class {
       }
       let option = target.closest?.(".zel-font-option");
       if (option) {
-        this.set({ font: option.dataset.value });
+        this.set({ font: option.dataset.value }, { state });
         return;
       }
       let back = target.closest?.(".zel-reset");
       if (back) {
         let key = back.closest(".zel-row").dataset.setting;
-        if (OPTIONAL.includes(key)) this.set({ [key]: 0 });
+        if (OPTIONAL.includes(key)) this.set({ [key]: 0 }, { state });
       }
     });
     return group;
@@ -1095,7 +1195,7 @@ var EpubLayoutPlugin = class {
         for (let value of ours) option(value);
       }
       // A typeface chosen by searching is still shown once the search is over.
-      let current = this.settings.font;
+      let current = this.settingsOf(state).font;
       if (current && !fonts.bundled(current) && !computer.some(name => fonts.fold(name) === fonts.fold(current))) computer.unshift(current);
       if (computer.length) heading(text.fontComputer);
       for (let name of computer) option(name);
@@ -1108,7 +1208,7 @@ var EpubLayoutPlugin = class {
   // list is open.
   previews(state) {
     let { fonts } = this;
-    let current = fonts.bundled(this.settings.font);
+    let current = fonts.bundled(this.settingsOf(state).font);
     for (let entry of state.fontsOpen ? fonts.BUNDLED : [current]) {
       if (entry) this.typeface(state, state.doc, state.win, entry);
     }
@@ -1117,7 +1217,8 @@ var EpubLayoutPlugin = class {
   // Show the current settings in the controls. Nothing is written that is
   // already there, so that watching the page does not feed itself.
   refresh(state, group) {
-    let { settings, text, layout, fonts } = this;
+    let { text, layout, fonts } = this;
+    let settings = this.settingsOf(state);
     let { paged, columns } = this.mode(state);
     let write = (node, property, value) => {
       if (node[property] !== value) node[property] = value;
@@ -1162,12 +1263,20 @@ var EpubLayoutPlugin = class {
 
     let active = {
       tab: this.tab,
+      scope: this.scope(state),
       preset: layout.presetOf(settings),
-      textPreset: this.textPreset(),
+      textPreset: this.textPreset(state),
+      size: settings.size,
       align: settings.align,
-      hyphenation: this.hyphenation(),
+      hyphenation: this.hyphenation(state),
       paragraphs: settings.paragraphs
     };
+    // A book that cannot be named has no settings of its own to offer.
+    write(group.querySelector(".zel-scope"), "hidden", !state.book);
+    // How typefaces are sized says nothing while none is chosen.
+    let sizing = group.querySelector(".zel-size");
+    toggle(sizing, "off", !settings.font);
+    write(sizing, "title", settings.font ? "" : text.sizeNoFont);
     for (let button of group.querySelectorAll(".zel-choice button")) {
       let on = active[button.parentNode.dataset.setting] === button.dataset.value;
       toggle(button, "active", on);
@@ -1184,11 +1293,12 @@ var EpubLayoutPlugin = class {
       name.style.fontFamily = family;
     }
     this.previews(state);
-    let problem = this.fontProblem(state);
+    let status = this.fontStatus(state);
     let note = group.querySelector(".zel-font-note");
-    write(note, "textContent", problem);
-    write(note, "title", problem ? this.fontReason(state) : "");
-    write(note, "hidden", !problem);
+    write(note, "textContent", status ? status.text : "");
+    write(note, "title", status ? status.reason : "");
+    toggle(note, "info", !!status && !status.warning);
+    write(note, "hidden", !status);
     attribute(fontButton, "aria-expanded", String(state.fontsOpen));
     write(group.querySelector(".zel-font-panel"), "hidden", !state.fontsOpen);
     // What cannot be reached is taken out of the reader's round of the controls.

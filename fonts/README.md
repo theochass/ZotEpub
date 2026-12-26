@@ -1,8 +1,8 @@
-# Polices fournies avec EPUB Layout
+# Polices fournies avec ZotEpub
 
-Ces dix familles sont distribuées avec l'extension pour que le choix de police donne le même résultat sur tous les ordinateurs. Elles ne sont pas sous la licence du code de l'extension (AGPL-3.0-or-later) : chacune reste sous la **SIL Open Font License 1.1**, dont le texte et la mention de droits d'auteur se trouvent dans son dossier.
+Ces onze familles sont distribuées avec l'extension pour que le choix de police donne le même résultat sur tous les ordinateurs. Elles ne sont pas sous la licence du code de l'extension (AGPL-3.0-or-later) : dix restent sous la **SIL Open Font License 1.1**, dont le texte et la mention de droits d'auteur se trouvent dans leur dossier ; Luciole est sous licence **Creative Commons Attribution 4.0**, qui en permet la diffusion à condition de citer ses auteurs.
 
-Les fichiers sont ceux que leurs auteurs publient dans leur propre dépôt, **sans aucune modification** : ni conversion, ni réduction du jeu de caractères. Seul le nom du fichier a été simplifié. Ils sont au format WOFF2, sauf ceux de Bitter, que son autrice ne publie qu'au format TTF.
+Les fichiers sont ceux que leurs auteurs publient dans leur propre dépôt, **sans aucune modification** : ni conversion, ni réduction du jeu de caractères. Seul le nom du fichier a été simplifié. Ils sont au format WOFF2, sauf ceux de Bitter, que son autrice ne publie qu'au format TTF. Ils viennent du dépôt de leurs auteurs, sauf ceux de Luciole, pris dans l'archive publiée sur le site de la police.
 
 | Famille | Version | Auteurs | Source | Licence |
 | --- | --- | --- | --- | --- |
@@ -15,6 +15,7 @@ Les fichiers sont ceux que leurs auteurs publient dans leur propre dépôt, **sa
 | Bitter | 3.021 | Sol Matas | [solmatas/BitterPro](https://github.com/solmatas/BitterPro), branche `master`, commit `de749c6` | [OFL.txt](bitter/OFL.txt) |
 | Source Sans 3 | 3.052 | Paul D. Hunt, pour Adobe | [adobe-fonts/source-sans](https://github.com/adobe-fonts/source-sans), branche `release`, commit `6ff242b` | [LICENSE.md](source-sans-3/LICENSE.md) |
 | Atkinson Hyperlegible Next | 2.001 | Braille Institute of America et ses partenaires | [googlefonts/atkinson-hyperlegible-next](https://github.com/googlefonts/atkinson-hyperlegible-next), branche `main`, commit `7925f50` | [OFL.txt](atkinson-hyperlegible-next/OFL.txt) |
+| Luciole | 2.002 | Laurent Bourcellier et Jonathan Fabreguettes (Perez), avec le CTRDV | [luciole-vision.com](https://www.luciole-vision.com/), archive « Luciole webfonts » | [LICENCE.md](luciole/LICENCE.md) (CC BY 4.0) |
 | Lexend | 1.008 | Bonnie Shaver-Troup et Thomas Jockin | [googlefonts/lexend](https://github.com/googlefonts/lexend), branche `main`, commit `7894f02` | [OFL.txt](lexend/OFL.txt) |
 
 Cinq licences réservent un nom : « Source » (Source Serif 4 et Source Sans 3), « Merriweather », « Libre Baskerville », « Bitter Pro » et « RevReading Lexend ». Un nom réservé ne peut désigner que la police d'origine, ce qui est le cas ici puisque les fichiers ne sont pas modifiés.
@@ -43,10 +44,14 @@ Cinq licences réservent un nom : « Source » (Source Serif 4 et Source Sans 3)
 | `source-sans-3/SourceSans3-Italic.woff2` | `WOFF2/VF/SourceSans3VF-Italic.ttf.woff2` | `b4959abc0569392f87c6c6ac612f90e3fe0104d283724189b7d8b6f61af347d3` |
 | `atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Roman.woff2` | `fonts/webfonts/AtkinsonHyperlegibleNext[wght].woff2` | `abde1ad5cf78b9ac575ef90d991f2e9101eb0b3b6668bde9a00e2e1e27d99afd` |
 | `atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Italic.woff2` | `fonts/webfonts/AtkinsonHyperlegibleNext-Italic[wght].woff2` | `34491c5a87f711d314637962f69267d28c7df3ed498082c990cdfbbc02ebf3f2` |
+| `luciole/Luciole-Regular.woff2` | `20261130_Luciole-Web/Luciole-Regular.woff2` | `3f04c1711d75de9275339e5b6e366dc86a9404c01254a168037049dc206c4b23` |
+| `luciole/Luciole-Italic.woff2` | `20261130_Luciole-Web/Luciole-Italic.woff2` | `1470ebd3a80decd7008e9929214e9baf7b0e99595f56ff9d36fb674eaad3e87b` |
+| `luciole/Luciole-Bold.woff2` | `20261130_Luciole-Web/Luciole-Bold.woff2` | `731c69d981424db5dda956fe438d60590ad1524114f6254d2a19f8dee3ef0117` |
+| `luciole/Luciole-BoldItalic.woff2` | `20261130_Luciole-Web/Luciole-BoldItalic.woff2` | `e8b73f476727762884eab306d2f4f5f3d70c453ce5ba5b088d165583dfb85765` |
 | `lexend/Lexend-Regular.woff2` | `fonts/lexend/webfonts/Lexend-Regular.woff2` | `dc9905cb55fde950de4e2c1c3240a9ece5ab7b3a7db8d8840322236705e0c017` |
 | `lexend/Lexend-Bold.woff2` | `fonts/lexend/webfonts/Lexend-Bold.woff2` | `e7d67b85eb8cd3bc444ff7ed005ade0290c94b2a7664b4289024d387ed58ffc7` |
 
-Les fichiers ont été téléchargés le 24 décembre 2026, depuis `raw.githubusercontent.com`, au commit indiqué.
+Les fichiers ont été téléchargés le 24 décembre 2026, depuis `raw.githubusercontent.com`, au commit indiqué. Ceux de Luciole l'ont été le 26 décembre 2026, dans l'archive `Luciole_webfonts.zip` du site de la police.
 
 ## Ce que contiennent ces polices
 
@@ -61,8 +66,9 @@ Les fichiers ont été téléchargés le 24 décembre 2026, depuis `raw.githubus
 | Bitter | romain, italique | 100 à 900 | latin, cyrillique |
 | Source Sans 3 | romain, italique | 200 à 900 | latin, grec, cyrillique |
 | Atkinson Hyperlegible Next | romain, italique | 200 à 800 | latin |
+| Luciole | romain, italique | 400 et 700 | latin, grec |
 | Lexend | romain seulement | 400 et 700 | latin |
 
 - Literata et Source Serif 4 ont un dessin qui s'adapte à la taille du texte.
 - Lexend n'a pas d'italique : un passage en italique est affiché dans le romain, incliné par le lecteur.
-- Un caractère absent d'une police est affiché dans une police du même genre installée sur l'ordinateur. C'est le cas de l'espace fine insécable du français (devant « ; », « ? » ou « ! ») pour sept de ces familles : elle garde sa largeur d'espace fine.
+- Un caractère absent d'une police est affiché dans une police du même genre installée sur l'ordinateur. C'est le cas de l'espace fine insécable du français (devant « ; », « ? » ou « ! ») pour huit de ces familles : elle garde sa largeur d'espace fine.

@@ -10,8 +10,8 @@ const root = path.join(__dirname, "..");
 const files = Fonts.BUNDLED.flatMap(entry => entry.files.map(file => file.path));
 
 test("every typeface of the plugin is there, whole, with a licence beside it", () => {
-  assert.equal(Fonts.BUNDLED.length, 10);
-  assert.equal(new Set(Fonts.BUNDLED.map(entry => entry.id)).size, 10);
+  assert.equal(Fonts.BUNDLED.length, 11);
+  assert.equal(new Set(Fonts.BUNDLED.map(entry => entry.id)).size, 11);
   for (let entry of Fonts.BUNDLED) {
     assert.ok(Fonts.KINDS.includes(entry.kind), entry.id);
     assert.match(entry.generic, /^(serif|sans-serif)$/, entry.id);
@@ -31,10 +31,19 @@ test("every typeface of the plugin is there, whole, with a licence beside it", (
       assert.match(file.weight, /^\d{3}( \d{3})?$/, file.path);
     }
     let folder = path.dirname(path.join(root, entry.files[0].path));
-    let licences = fs.readdirSync(folder).filter(name => /^(OFL\.txt|LICENSE\.md)$/.test(name));
+    let licences = fs.readdirSync(folder).filter(name => /^(OFL\.txt|LICENSE\.md|LICENCE\.md)$/.test(name));
     assert.equal(licences.length, 1, entry.id);
     // One of the licence files is not written in UTF-8: it is kept as published.
     let licence = fs.readFileSync(path.join(folder, licences[0]), "latin1");
+    if (entry.id === "luciole") {
+      // Not under the Open Font License: its authors are named, with the licence and where it is read.
+      let text = fs.readFileSync(path.join(folder, licences[0]), "utf8");
+      assert.match(text, /Luciole © Laurent Bourcellier & Jonathan Fabreguettes \(Perez\)/);
+      assert.match(text, /Creative Commons Attribution 4\.0 International/);
+      assert.match(text, /https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/legalcode/);
+      assert.match(text, /sans aucune modification/);
+      continue;
+    }
     assert.match(licence, /SIL OPEN FONT LICENSE Version 1\.1/, entry.id);
     assert.match(licence, /^Copyright/, entry.id);
   }
@@ -43,7 +52,7 @@ test("every typeface of the plugin is there, whole, with a licence beside it", (
 test("the typefaces of the plugin are sorted by kind, and every kind has some", () => {
   for (let kind of Fonts.KINDS) assert.ok(Fonts.ofKind(kind).length, kind);
   assert.deepEqual(Fonts.KINDS.flatMap(kind => Fonts.ofKind(kind)), Fonts.BUNDLED.map(entry => Fonts.MARK + entry.id));
-  assert.deepEqual(Fonts.ofKind("legible"), ["bundled:atkinson-hyperlegible-next", "bundled:lexend"]);
+  assert.deepEqual(Fonts.ofKind("legible"), ["bundled:atkinson-hyperlegible-next", "bundled:luciole", "bundled:lexend"]);
 });
 
 test("the files are those listed with their checksums, and the package holds them all", () => {
@@ -92,9 +101,9 @@ test("names are tidied, and those that are not names are refused", () => {
 
 test("the value for the page is quoted and ends on a typeface of the same kind", () => {
   // The plugin's copy first, then one the computer may have under the typeface's own name.
-  assert.equal(Fonts.stack("bundled:literata"), '"EPUB Layout Literata", "Literata", serif');
-  assert.equal(Fonts.stack("bundled:atkinson-hyperlegible-next"), '"EPUB Layout Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next", sans-serif');
-  assert.equal(Fonts.stack("bundled:source-sans-3"), '"EPUB Layout Source Sans 3", "Source Sans 3", sans-serif');
+  assert.equal(Fonts.stack("bundled:literata"), '"ZotEpub Literata", "Literata", serif');
+  assert.equal(Fonts.stack("bundled:atkinson-hyperlegible-next"), '"ZotEpub Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next", sans-serif');
+  assert.equal(Fonts.stack("bundled:source-sans-3"), '"ZotEpub Source Sans 3", "Source Sans 3", sans-serif');
   assert.equal(Fonts.stack("charter"), '"charter", serif');
   assert.equal(Fonts.stack("Avenir Next"), '"Avenir Next", sans-serif');
   assert.equal(Fonts.stack("Luciole"), '"Luciole", sans-serif');
@@ -124,7 +133,8 @@ test("what is offered: the plugin's typefaces, then the best the computer has of
   assert.deepEqual(Fonts.offered(["Segoe UI", "Georgia", "Cambria", "Constantia", "Sitka Text", "Palatino Linotype", "Calibri", "Verdana"]).computer,
     ["Sitka Text", "Palatino Linotype", "Georgia", "Constantia", "Cambria", "Segoe UI", "Verdana", "Calibri"]);
   assert.deepEqual(Fonts.offered(["Palatino", "Palatino Linotype", "Charis", "Charis SIL"]).computer, ["Charis", "Palatino"]);
-  assert.deepEqual(Fonts.offered(["OpenDyslexic", "Luciole"]).computer, ["Luciole", "OpenDyslexic"]);
+  // Luciole comes with the plugin: the computer's copy is not offered beside it.
+  assert.deepEqual(Fonts.offered(["OpenDyslexic", "Luciole", "Andika"]).computer, ["Andika", "OpenDyslexic"]);
   // What a reader installed on purpose comes before what the system brings, and no kind takes all the room.
   let added = Fonts.offered(["Georgia", "Charter", "Vollkorn", "IBM Plex Serif", "Crimson Pro", "Inter", "Avenir", "Avenir Next", "Lexend"]).computer;
   assert.deepEqual(added, ["IBM Plex Serif", "Vollkorn", "Charter", "Georgia", "Inter", "Avenir Next"]);

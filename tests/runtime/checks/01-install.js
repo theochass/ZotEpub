@@ -8,6 +8,14 @@ await sleep(500);
 let addon = await AddonManager.getAddonByID(PLUGIN_ID);
 check("the plugin is installed and active", addon?.isActive);
 same("its version is the one of the manifest", addon?.version, VERSION);
+// Its icon, as the list of plugins shows it.
+let icon = await new Promise(resolve => {
+  let image = new win.Image();
+  image.onload = () => resolve([image.naturalWidth, image.naturalHeight]);
+  image.onerror = () => resolve(null);
+  image.src = addon?.icons?.[48] || "";
+});
+same("its icon is in the package and can be drawn", [/icons\/icon-48\.png$/.test(addon?.icons?.[48] || ""), icon], [true, [48, 48]]);
 same("the settings start at Zotero's own values", stored(), ORIGINAL);
 
 let reader = await openBook();

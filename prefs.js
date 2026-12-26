@@ -9,5 +9,8 @@ pref("extensions.zotero.epubLayout.leading", 0);
 pref("extensions.zotero.epubLayout.align", "book");
 pref("extensions.zotero.epubLayout.hyphens", "normal");
 pref("extensions.zotero.epubLayout.paragraphs", "book");
+pref("extensions.zotero.epubLayout.size", "even");
+// The books that have settings of their own, as one line of text.
+pref("extensions.zotero.epubLayout.books", "");
 // Which of the two sets of controls was last looked at.
 pref("extensions.zotero.epubLayout.tab", "text");

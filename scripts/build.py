@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the reproducible EPUB Layout XPI with the Python standard library."""
+"""Build the reproducible ZotEpub XPI with the Python standard library."""
 import hashlib
 import json
 from pathlib import Path
@@ -8,8 +8,11 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_FILES = (
+    "books.js",
     "bootstrap.js",
     "fonts.js",
+    "icons/icon-48.png",
+    "icons/icon-96.png",
     "layout.js",
     "manifest.json",
     "plugin.js",
@@ -38,6 +41,11 @@ FONT_FILES = (
     "fonts/libre-baskerville/LibreBaskerville-Italic.woff2",
     "fonts/libre-baskerville/LibreBaskerville-Roman.woff2",
     "fonts/libre-baskerville/OFL.txt",
+    "fonts/luciole/LICENCE.md",
+    "fonts/luciole/Luciole-Bold.woff2",
+    "fonts/luciole/Luciole-BoldItalic.woff2",
+    "fonts/luciole/Luciole-Italic.woff2",
+    "fonts/luciole/Luciole-Regular.woff2",
     "fonts/literata/Literata-Italic.woff2",
     "fonts/literata/Literata-Roman.woff2",
     "fonts/literata/OFL.txt",
@@ -55,7 +63,7 @@ FONT_FILES = (
 )
 # Font files, as against the licences and notes beside them.
 FONT_SUFFIXES = (".woff2", ".ttf")
-RELEASES = "https://github.com/theochass/ZoteroEpubLayout/releases"
+RELEASES = "https://github.com/theochass/ZotEpub/releases"
 
 
 def add_file(archive, path, name):
@@ -90,7 +98,7 @@ def build():
     version = manifest["version"]
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    target = dist / f"ZoteroEpubLayout-{version}.xpi"
+    target = dist / f"ZotEpub-{version}.xpi"
     with zipfile.ZipFile(target, "w") as archive:
         for name in sorted(RUNTIME_FILES + FONT_FILES):
             add_file(archive, ROOT / name, name)

@@ -24,23 +24,23 @@ let offered = fontList(reader);
 let headings = french
   ? ["# Fournies · avec empattements", "# Fournies · sans empattements", "# Fournies · lisibilité renforcée"]
   : ["# Included · with serifs", "# Included · without serifs", "# Included · easier to make out"];
-same("which starts with Zotero's choice and the typefaces of the plugin, kind by kind", offered.slice(0, 14),
+same("which starts with Zotero's choice and the typefaces of the plugin, kind by kind", offered.slice(0, 15),
   [french ? "Par défaut *" : "Default *", headings[0], "Literata", "Source Serif 4", "Merriweather", "Libre Baskerville", "Crimson Pro", "EB Garamond", "Bitter",
-    headings[1], "Source Sans 3", headings[2], "Atkinson Hyperlegible Next", "Lexend"]);
-let computer = offered.slice(15);
-check("then at most twenty-one of the computer's, under a heading of their own", computer.length <= 21 && (computer.length === 0 || offered[14] === (french ? "# Sur cet ordinateur" : "# On this computer")), offered);
-check("none of them one of the plugin's own, nor a heading", !computer.some(line => line.startsWith("# ") || offered.slice(0, 14).includes(line)), computer);
+    headings[1], "Source Sans 3", headings[2], "Atkinson Hyperlegible Next", "Luciole", "Lexend"]);
+let computer = offered.slice(16);
+check("then at most twenty-one of the computer's, under a heading of their own", computer.length <= 21 && (computer.length === 0 || offered[15] === (french ? "# Sur cet ordinateur" : "# On this computer")), offered);
+check("none of them one of the plugin's own, nor a heading", !computer.some(line => line.startsWith("# ") || offered.slice(0, 15).includes(line)), computer);
 let literata = fontOption(reader, "bundled:literata");
 let ours = [...group.querySelectorAll(".zel-font-option")].filter(option => option.dataset.value.startsWith("bundled:"));
-check("each of the plugin's typefaces says what it is for", ours.length === 10 && ours.every(option => option.title.length > 20), ours.map(option => option.title));
-// Twenty-two files in all: the list needs every one of them.
-await until(() => faces(readerDocument).length === 22 && faces(readerDocument).every(face => face.endsWith("loaded")), 12000);
-check("each name is written in its own typeface", literata.style.fontFamily.includes("EPUB Layout Literata") && faces(readerDocument).length === 22
+check("each of the plugin's typefaces says what it is for", ours.length === 11 && ours.every(option => option.title.length > 20), ours.map(option => option.title));
+// Twenty-six files in all: the list needs every one of them.
+await until(() => faces(readerDocument).length === 26 && faces(readerDocument).every(face => face.endsWith("loaded")), 12000);
+check("each name is written in its own typeface", literata.style.fontFamily.includes("ZotEpub Literata") && faces(readerDocument).length === 26
   && faces(readerDocument).every(face => face.endsWith("loaded")), faces(readerDocument));
 
 await pickFont(reader, "bundled:literata");
 await until(() => look(view, plain).font.includes("Literata"), 6000);
-same("a name clicked is the typeface of the book, and is stored", [look(view, plain).font, stored().font], ['"EPUB Layout Literata", "Literata", serif', "bundled:literata"]);
+same("a name clicked is the typeface of the book, and is stored", [look(view, plain).font, stored().font], ['"ZotEpub Literata", "Literata", serif', "bundled:literata"]);
 same("the button says its name, and the list marks it", [button.querySelector(".name").textContent, fontList(reader).filter(line => line.endsWith(" *"))], ["Literata", ["Literata *"]]);
 same("the list stays open, for trying another", panel.hidden, false);
 let opacity = selector => readerWindow.getComputedStyle(readerDocument.querySelector(selector)).opacity;
@@ -126,7 +126,7 @@ same("the recommended preset sets a typeface, a line spacing and limited hyphena
   stored(), { ...ORIGINAL, font: "bundled:literata", leading: 140, hyphens: "limited", paragraphs: "indented" });
 same("it turns cutting on, which it needs", Zotero.Prefs.get(HYPHENATE), true);
 let advised = look(view, plain);
-same("the book shows it", [advised.font, advised.spacing, advised.limit, advised.align], ['"EPUB Layout Literata", "Literata", serif', 1.4, "6 3", "justify"]);
+same("the book shows it", [advised.font, advised.spacing, advised.limit, advised.align], ['"ZotEpub Literata", "Literata", serif', 1.4, "6 3", "justify"]);
 same("and it is marked, with what it sets", [active(reader).textPreset, active(reader).hyphenation, button.querySelector(".name").textContent, rows(reader, "text").leading],
   ["recommended", "limited", "Literata", `140 [${written(1.4)}]`]);
 same("it leaves the paragraphs and the margins alone", [active(reader).paragraphs, active(reader).preset], ["indented", "original"]);

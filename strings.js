@@ -3,7 +3,13 @@
 var EpubLayoutStrings = {
   en: {
     tabs: { text: "Text", margins: "Margins" },
-    tabsLabel: "EPUB Layout settings",
+    tabsLabel: "ZotEpub settings",
+    scope: "Settings for",
+    scopes: { all: "All books", book: "This book" },
+    scopeTips: {
+      all: "The settings every book shares",
+      book: "Settings of its own for this book, kept with it. Going back to “All books” keeps them aside."
+    },
 
     presetsLabel: "Presets",
     presets: { original: "Zotero", airy: "Airy", wide: "Wide" },
@@ -42,10 +48,19 @@ var EpubLayoutStrings = {
       "bitter": "A slab serif drawn for screens and e-readers",
       "source-sans-3": "Without serifs: open, calm letterforms",
       "atkinson-hyperlegible-next": "By the Braille Institute for readers with low vision: letters that cannot be mistaken for one another",
+      "luciole": "Drawn in France for readers with low vision, and tested with them",
       "lexend": "Wide and openly spaced, meant to ease visual crowding; it has no italic"
     },
     fontFailed: "“{name}” could not be loaded: the text keeps its own typeface. Choosing it again tries once more.",
     fontAbsent: "“{name}” is not installed on this computer.",
+    fontCopy: "The copy of “{name}” installed on this computer is used: the plugin's own could not be loaded.",
+    size: "Letter size",
+    sizeChoices: { even: "Even", natural: "Natural" },
+    sizeTips: {
+      even: "Every typeface is drawn with small letters of the same height: choosing another does not change how large the text looks",
+      natural: "Each typeface keeps its own size: some look smaller than others"
+    },
+    sizeNoFont: "Used once a typeface is chosen",
     leading: "Line spacing",
     leadingTip: "In multiples of the text size. Typographers advise 1.2 to 1.5 for running text.",
     leadingZotero: "Zotero",
@@ -68,11 +83,17 @@ var EpubLayoutStrings = {
     paragraphChoices: { book: "Book", spaced: "Spaced", indented: "Indented" },
     paragraphTips: { book: "As the book sets them", spaced: "A space between paragraphs, no indent", indented: "An indent at the start of each paragraph, no space" },
 
-    unsupported: "EPUB Layout cannot work with this version of Zotero: its reader lacks {what}."
+    unsupported: "ZotEpub cannot work with this version of Zotero: its reader lacks {what}."
   },
   fr: {
     tabs: { text: "Texte", margins: "Marges" },
-    tabsLabel: "Réglages d'EPUB Layout",
+    tabsLabel: "Réglages de ZotEpub",
+    scope: "Réglages pour",
+    scopes: { all: "Tous les livres", book: "Ce livre" },
+    scopeTips: {
+      all: "Les réglages communs à tous les livres",
+      book: "Des réglages propres à ce livre, gardés avec lui. Revenir à « Tous les livres » les met de côté."
+    },
 
     presetsLabel: "Préréglages",
     presets: { original: "Zotero", airy: "Aéré", wide: "Large" },
@@ -111,10 +132,19 @@ var EpubLayoutStrings = {
       "bitter": "Une égyptienne, aux empattements carrés, dessinée pour les écrans et les liseuses",
       "source-sans-3": "Sans empattements : des lettres ouvertes et calmes",
       "atkinson-hyperlegible-next": "Du Braille Institute, pour les lecteurs malvoyants : des lettres qu'on ne confond pas entre elles",
+      "luciole": "Conçue en France pour les lecteurs malvoyants, et testée avec eux",
       "lexend": "Large et très espacée, pour limiter l'encombrement visuel ; elle n'a pas d'italique"
     },
     fontFailed: "« {name} » n'a pas pu être chargée : le texte garde sa police. La choisir à nouveau relance un essai.",
     fontAbsent: "« {name} » n'est pas installée sur cet ordinateur.",
+    fontCopy: "La copie de « {name} » installée sur cet ordinateur est utilisée : celle de l'extension n'a pas pu être chargée.",
+    size: "Taille des lettres",
+    sizeChoices: { even: "Égalisée", natural: "Naturelle" },
+    sizeTips: {
+      even: "Toutes les polices sont affichées avec la même hauteur de minuscules : changer de police ne change pas la taille apparente du texte",
+      natural: "Chaque police garde sa taille propre : certaines paraissent plus petites que d'autres"
+    },
+    sizeNoFont: "Sert dès qu'une police est choisie",
     leading: "Interligne",
     leadingTip: "En multiples de la taille du texte. Les typographes conseillent 1,2 à 1,5 pour le texte courant.",
     leadingZotero: "Zotero",
@@ -137,7 +167,7 @@ var EpubLayoutStrings = {
     paragraphChoices: { book: "Du livre", spaced: "Espacés", indented: "En retrait" },
     paragraphTips: { book: "Tels que le livre les a prévus", spaced: "Un espace entre les paragraphes, sans retrait", indented: "Un retrait au début de chaque paragraphe, sans espace" },
 
-    unsupported: "EPUB Layout ne peut pas fonctionner avec cette version de Zotero : il manque à son lecteur {what}."
+    unsupported: "ZotEpub ne peut pas fonctionner avec cette version de Zotero : il manque à son lecteur {what}."
   }
 };
 

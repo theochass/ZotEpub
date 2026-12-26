@@ -4,7 +4,8 @@
 // Zotero, so that it can be tested alone.
 //
 // The font files themselves are not under the licence of this code: each
-// family keeps its own, the SIL Open Font License, in its folder under fonts/.
+// family keeps its own, in its folder under fonts/. That is the SIL Open
+// Font License, except for Luciole (Creative Commons Attribution).
 var EpubLayoutFonts = {
   // How a setting names a typeface that comes with the plugin.
   MARK: "bundled:",
@@ -12,7 +13,7 @@ var EpubLayoutFonts = {
   // The name the page knows such a typeface by. It differs from the
   // typeface's own name, so that a copy installed on the computer, perhaps
   // in another version, is never taken for it.
-  ALIAS: "EPUB Layout ",
+  ALIAS: "ZotEpub ",
 
   // The kinds typefaces are sorted into, in the order they are offered:
   // with serifs, without, and drawn for readers who find ordinary type hard
@@ -35,6 +36,9 @@ var EpubLayoutFonts = {
     ["source-sans-3", "Source Sans 3", "sans", "sans-serif", [["SourceSans3-Roman.woff2", "normal", "200 900"], ["SourceSans3-Italic.woff2", "italic", "200 900"]]],
     ["atkinson-hyperlegible-next", "Atkinson Hyperlegible Next", "legible", "sans-serif", [
       ["AtkinsonHyperlegibleNext-Roman.woff2", "normal", "200 800"], ["AtkinsonHyperlegibleNext-Italic.woff2", "italic", "200 800"]]],
+    ["luciole", "Luciole", "legible", "sans-serif", [
+      ["Luciole-Regular.woff2", "normal", "400"], ["Luciole-Italic.woff2", "italic", "400"],
+      ["Luciole-Bold.woff2", "normal", "700"], ["Luciole-BoldItalic.woff2", "italic", "700"]]],
     // Lexend has no italic: emphasis is the upright, slanted by the page.
     ["lexend", "Lexend", "legible", "sans-serif", [["Lexend-Regular.woff2", "normal", "400"], ["Lexend-Bold.woff2", "normal", "700"]]]
   ].map(([id, name, kind, generic, files]) => Object.freeze({

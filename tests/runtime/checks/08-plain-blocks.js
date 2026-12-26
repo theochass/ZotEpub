@@ -48,7 +48,7 @@ Zotero.Prefs.set(HYPHENATE, true);
 // ---- A typeface reaches text marked up the old way ----
 await store({ paragraphs: "book", font: "bundled:literata" });
 await until(() => style(section().querySelector("div.para")).fontFamily.includes("Literata"), 8000);
-let chosen = '"EPUB Layout Literata", "Literata", serif';
+let chosen = '"ZotEpub Literata", "Literata", serif';
 same("a typeface chosen is taken by plain blocks, by text given a typeface the old way, and by a span that asked for its own",
   [style(section().querySelectorAll("div.para")[2]).fontFamily, style(section().querySelector("font")).fontFamily, style(section().querySelector("span.lettrine")).fontFamily, style(section().querySelector("div.vers")).fontFamily],
   [chosen, chosen, chosen, chosen]);

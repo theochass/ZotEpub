@@ -25,6 +25,8 @@ Tant qu'aucun réglage n'est modifié, l'extension ne change rien au lecteur.
 
 **Mises à jour.** L'extension indique à Zotero où trouver la dernière version publiée sur GitHub : Zotero propose ensuite les nouvelles versions de lui-même, comme pour ses autres extensions.
 
+**Installer une nouvelle version à la main.** Installer le nouveau fichier par-dessus l'ancien, sans cliquer **Remove** avant. Dans Zotero 10.0.11, retirer une extension puis l'installer de nouveau dans la même fenêtre des extensions la fait disparaître au redémarrage suivant : le retrait reste en attente, et Zotero l'applique à la version qui vient d'être installée. Après un **Remove**, cliquer **Undo** ou fermer la fenêtre des extensions avant d'installer.
+
 ## Utilisation
 
 Ouvrir un EPUB, puis le bouton « Aa » de la barre du lecteur. Les nouveaux réglages se trouvent sous ceux de Zotero pour le texte, dans deux onglets : **Texte** et **Marges**.

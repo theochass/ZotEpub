@@ -2,7 +2,7 @@
 // The words of the interface, in the two languages it speaks.
 var EpubLayoutStrings = {
   en: {
-    tabs: { text: "Text", margins: "Margins" },
+    tabs: { text: "Text", margins: "Margins", colours: "Colours" },
     tabsLabel: "ZotEpub settings",
     scope: "Settings for",
     scopes: { all: "All books", book: "This book" },
@@ -25,10 +25,11 @@ var EpubLayoutStrings = {
     onlyPaged: "Used when the book is read page by page",
     onlyColumns: "Used when the book is shown in two columns",
 
-    textPresets: { original: "Zotero", recommended: "Recommended" },
+    textPresets: { original: "Zotero", recommended: "Recommended", book: "Book" },
     textPresetTips: {
-      original: "Zotero's own typeface, line spacing, alignment and hyphenation",
-      recommended: "Literata, a line spacing of 1.4, and fewer hyphens: what typographers advise for long reading on a screen"
+      original: "The text as Zotero shows it: its own typeface, line spacing, alignment, hyphenation and paragraphs, and no finishing touch",
+      recommended: "Literata, a line spacing of 1.4, and fewer hyphens: what typographers advise for long reading on a screen",
+      book: "The text set as in a printed book: Literata, justified, few hyphens, paragraphs indented with no space between them, a line spacing of 1.35, and the three finishing touches"
     },
     font: "Typeface",
     fontDefault: "Default",
@@ -82,11 +83,37 @@ var EpubLayoutStrings = {
     paragraphs: "Paragraphs",
     paragraphChoices: { book: "Book", spaced: "Spaced", indented: "Indented" },
     paragraphTips: { book: "As the book sets them", spaced: "A space between paragraphs, no indent", indented: "An indent at the start of each paragraph, no space" },
+    finish: "Finishing touches",
+    finishChoices: { headings: "Headings", figures: "Figures", rhythm: "Rhythm" },
+    finishTips: {
+      headings: "The lines of a heading are given like lengths, with no word left alone on the last one, and no word of a heading is cut",
+      figures: "Old-style figures, which rise and fall like small letters and blend into the text, where the typeface has them",
+      rhythm: "Spaces are a whole number of lines: one line between spaced paragraphs and around a quotation, a list, a table or a figure; two lines before a heading within the text, one after"
+    },
+
+    coloursLabel: "Page and text",
+    colours: { paper: "Paper", cream: "Cream", peach: "Peach", grey: "Grey", night: "Night", warmNight: "Warm night" },
+    colourTips: {
+      paper: "A warm off-white with text that is nearly black: less glare than pure white, as readability guides advise (British Dyslexia Association).",
+      cream: "Black on cream: the pair read with the shortest fixations by readers with dyslexia in an eye-tracking study (Rello and Baeza-Yates, 2012).",
+      peach: "Black on peach: the background read fastest, of ten colours, with or without dyslexia (Rello and Bigham, 2017; white was not tested).",
+      grey: "A light grey with no tint: less light for those who find white too bright (the grey of Firefox's Reader View).",
+      night: "A very dark grey and a light grey, not pure black and white, as the guides for dark themes advise (Material Design).",
+      warmNight: "A dark theme in warm tones, for the evening (the colours of Gruvbox)."
+    },
+    colourContrast: "Contrast: {n} to 1.",
+    coloursNote: "A click adds the pair to the themes of Zotero's reader and puts it to use for everything the reader shows, PDFs included. Zotero's own themes, just below, bring white back or remove a pair.",
+
+    fixedLayout: "This book has a fixed layout: each page is drawn as its publisher composed it. Text, margin and colour settings do not apply to it.",
+    fixedMended: {
+      one: "ZotEpub gave it back one typeface that Zotero's reader could not find.",
+      many: "ZotEpub gave it back {n} typefaces that Zotero's reader could not find."
+    },
 
     unsupported: "ZotEpub cannot work with this version of Zotero: its reader lacks {what}."
   },
   fr: {
-    tabs: { text: "Texte", margins: "Marges" },
+    tabs: { text: "Texte", margins: "Marges", colours: "Couleurs" },
     tabsLabel: "Réglages de ZotEpub",
     scope: "Réglages pour",
     scopes: { all: "Tous les livres", book: "Ce livre" },
@@ -109,10 +136,11 @@ var EpubLayoutStrings = {
     onlyPaged: "Sert quand le livre est lu page par page",
     onlyColumns: "Sert quand le livre est affiché sur deux colonnes",
 
-    textPresets: { original: "Zotero", recommended: "Conseillé" },
+    textPresets: { original: "Zotero", recommended: "Conseillé", book: "Livre" },
     textPresetTips: {
-      original: "La police, l'interligne, l'alignement et la césure d'origine de Zotero",
-      recommended: "Literata, un interligne de 1,4 et des césures plus rares : ce que les typographes conseillent pour une lecture longue à l'écran"
+      original: "Le texte tel que Zotero le présente : sa police, son interligne, son alignement, sa césure et ses paragraphes, sans aucune finition",
+      recommended: "Literata, un interligne de 1,4 et des césures plus rares : ce que les typographes conseillent pour une lecture longue à l'écran",
+      book: "Le texte composé comme dans un livre imprimé : Literata, justifié, césures rares, paragraphes en retrait et sans espace, interligne de 1,35, et les trois finitions"
     },
     font: "Police",
     fontDefault: "Par défaut",
@@ -166,6 +194,32 @@ var EpubLayoutStrings = {
     paragraphs: "Paragraphes",
     paragraphChoices: { book: "Du livre", spaced: "Espacés", indented: "En retrait" },
     paragraphTips: { book: "Tels que le livre les a prévus", spaced: "Un espace entre les paragraphes, sans retrait", indented: "Un retrait au début de chaque paragraphe, sans espace" },
+    finish: "Finitions",
+    finishChoices: { headings: "Titres", figures: "Chiffres", rhythm: "Rythme" },
+    finishTips: {
+      headings: "Les lignes d'un titre ont des longueurs voisines, sans mot isolé sur la dernière, et aucun mot d'un titre n'est coupé",
+      figures: "Des chiffres elzéviriens, qui montent et descendent comme les minuscules et se fondent dans le texte, quand la police en possède",
+      rhythm: "Les espaces valent un nombre entier de lignes : une ligne entre deux paragraphes espacés et autour d'une citation, d'une liste, d'un tableau ou d'une figure ; deux lignes avant un titre dans le texte, une après"
+    },
+
+    coloursLabel: "Page et texte",
+    colours: { paper: "Papier", cream: "Crème", peach: "Pêche", grey: "Gris", night: "Nuit", warmNight: "Nuit chaude" },
+    colourTips: {
+      paper: "Un blanc cassé chaud et un texte presque noir : moins éblouissant que le blanc pur, comme le conseillent les guides de lisibilité (British Dyslexia Association).",
+      cream: "Noir sur crème : l'association lue avec les fixations les plus courtes par des lecteurs dyslexiques, dans une étude d'oculométrie (Rello et Baeza-Yates, 2012).",
+      peach: "Noir sur pêche : le fond lu le plus vite, parmi dix couleurs, avec ou sans dyslexie (Rello et Bigham, 2017 ; le blanc n'était pas testé).",
+      grey: "Un gris clair sans teinte : moins de lumière pour qui trouve le blanc trop vif (le gris du mode lecture de Firefox).",
+      night: "Un gris très sombre et un gris clair, plutôt que le noir et le blanc purs, comme le conseillent les guides des thèmes sombres (Material Design).",
+      warmNight: "Un thème sombre aux tons chauds, pour le soir (les couleurs de Gruvbox)."
+    },
+    colourContrast: "Contraste : {n} pour 1.",
+    coloursNote: "Un clic ajoute l'association aux thèmes du lecteur de Zotero et l'applique à tout ce que le lecteur affiche, PDF compris. Les thèmes de Zotero, juste en dessous, permettent de revenir au blanc ou de retirer une association.",
+
+    fixedLayout: "Ce livre est en mise en page fixe : chaque page est dessinée telle que son éditeur l'a composée. Les réglages de texte, de marges et de couleurs ne s'y appliquent pas.",
+    fixedMended: {
+      one: "ZotEpub lui a rendu une police que le lecteur de Zotero ne trouvait pas.",
+      many: "ZotEpub lui a rendu {n} polices que le lecteur de Zotero ne trouvait pas."
+    },
 
     unsupported: "ZotEpub ne peut pas fonctionner avec cette version de Zotero : il manque à son lecteur {what}."
   }

@@ -6,7 +6,8 @@ var EpubLayout = {
   // adds nothing to the page.
   ORIGINAL: Object.freeze({
     side: 40, block: 40, gap: 60, width: 0,
-    font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book", size: "even"
+    font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book", size: "even",
+    headings: "book", figures: "book", rhythm: "book"
   }),
 
   // [least, most, step]. Margins and the gap are in pixels. The width of a
@@ -31,6 +32,16 @@ var EpubLayout = {
   // How large a typeface chosen is drawn: every one with small letters of
   // the same height, or each as its designer sized it.
   SIZES: Object.freeze(["even", "natural"]),
+  // The finishing touches, each as the book has it or as a compositor would
+  // set it: the lines of a heading of like length; figures that sit among
+  // the small letters; and every space between two blocks a whole number of
+  // lines. They follow "The Proportional Web" (O. Wickström), which sets a
+  // web page as a book is set.
+  HEADINGS: Object.freeze(["book", "balanced"]),
+  FIGURES: Object.freeze(["book", "oldstyle"]),
+  RHYTHMS: Object.freeze(["book", "lines"]),
+  // The value each of them has once it is asked for.
+  FINISH: Object.freeze({ headings: "balanced", figures: "oldstyle", rhythm: "lines" }),
 
   // The height of the small letters that "even" gives every typeface, as a
   // share of the text size. Typefaces differ much in this: at the same text
@@ -45,13 +56,22 @@ var EpubLayout = {
     wide: Object.freeze({ side: 150, block: 80, gap: 120, width: 30 })
   }),
 
-  // The text at one click. "recommended" follows what typographers advise
-  // for long reading on a screen: a typeface drawn for it, a line spacing
-  // of 1.4, and words cut neither often nor into stubs. Neither touches how
-  // the book aligns its text and separates its paragraphs.
+  // The text at one click. "original" is the text as Zotero shows it.
+  // "recommended" follows what typographers advise for long reading on a
+  // screen: a typeface drawn for it, a line spacing of 1.4, and words cut
+  // neither often nor into stubs; it leaves alone how the book separates its
+  // paragraphs. "book" sets the text as a printed book is set: justified,
+  // with words cut sparingly, paragraphs told apart by an indent and no
+  // space, lines a little closer, and the three finishing touches.
   TEXT_PRESETS: Object.freeze({
-    original: Object.freeze({ font: "", leading: 0, align: "book", hyphens: "normal" }),
-    recommended: Object.freeze({ font: "bundled:literata", leading: 140, align: "book", hyphens: "limited" })
+    original: Object.freeze({
+      font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book", headings: "book", figures: "book", rhythm: "book"
+    }),
+    recommended: Object.freeze({ font: "bundled:literata", leading: 140, align: "book", hyphens: "limited" }),
+    book: Object.freeze({
+      font: "bundled:literata", leading: 135, align: "justify", hyphens: "limited", paragraphs: "indented",
+      headings: "balanced", figures: "oldstyle", rhythm: "lines"
+    })
   }),
 
   // What marks, in the page, a paragraph that the book centres or sets to
@@ -113,7 +133,10 @@ var EpubLayout = {
       align: one("align", this.ALIGNS),
       hyphens: one("hyphens", this.HYPHENS),
       paragraphs: one("paragraphs", this.PARAGRAPHS),
-      size: one("size", this.SIZES)
+      size: one("size", this.SIZES),
+      headings: one("headings", this.HEADINGS),
+      figures: one("figures", this.FIGURES),
+      rhythm: one("rhythm", this.RHYTHMS)
     };
   },
 
@@ -192,7 +215,10 @@ var EpubLayout = {
     let settings = this.normalize(raw);
     if (this.isOriginal(settings)) return "";
     let rules = [...this.marginRules(settings), ...this.textRules(settings)];
-    return `@media screen {\n${rules.join("\n")}\n}\n`;
+    // The height of a line of the running text, as a length that every part
+    // of the book can count in: a page must be told that it is a length.
+    let line = settings.rhythm === "lines" ? `@property --zel-line { syntax: "<length>"; inherits: true; initial-value: 24px; }\n` : "";
+    return `${line}@media screen {\n${rules.join("\n")}\n}\n`;
   },
 
   // The margins, the gap and the width of the lines. Nothing when they are
@@ -317,8 +343,30 @@ var EpubLayout = {
       // the reader allows cutting, and unless the book says otherwise.
       rules.push(`:root.hyphenate ${book} ${found} { hyphens: auto; }`);
     }
+    if (settings.headings === "balanced") {
+      // The lines of a heading are given like lengths, so that no word is
+      // left alone on the last one; and no word of a heading is cut.
+      rules.push(`${text} ${headings} { text-wrap: balance !important; hyphens: manual !important; }`);
+    }
+    if (settings.figures === "oldstyle") {
+      // Figures with the shapes of small letters, where the typeface has
+      // them. In a table they keep one height and one width, to line up.
+      rules.push(`${text} { font-variant-numeric: oldstyle-nums !important; }`);
+      rules.push(`${text} :is(table, math) { font-variant-numeric: lining-nums tabular-nums !important; }`);
+    }
+    let lines = settings.rhythm === "lines";
+    if (lines) {
+      // One line of the running text. Around what stands apart from it, a
+      // quotation, a list, a table, a figure, a rule, there is one line; a
+      // heading within the text has two before it and one after. A heading
+      // that opens its part of the book keeps the room the book gives it.
+      rules.push(`${text} { --zel-line: 1lh; }`);
+      rules.push(`${text} :is(blockquote, ul, ol, dl, pre, table, figure, hr) { margin-block: var(--zel-line) !important; }`);
+      rules.push(`${text} :is(ul, ol, dl) :is(ul, ol, dl) { margin-block: 0 !important; }`);
+      rules.push(`${text} ${headings}:not(:first-child) { margin-block: calc(2 * var(--zel-line)) var(--zel-line) !important; }`);
+    }
     if (settings.paragraphs === "spaced") {
-      rules.push(`${text} ${paragraph} { margin-block: 0 0.75em !important; text-indent: 0 !important; }`);
+      rules.push(`${text} ${paragraph} { margin-block: 0 ${lines ? "var(--zel-line)" : "0.75em"} !important; text-indent: 0 !important; }`);
     }
     else if (settings.paragraphs === "indented") {
       rules.push(`${text} ${paragraph} { margin-block: 0 !important; text-indent: 1.3em !important; }`);

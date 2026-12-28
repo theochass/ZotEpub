@@ -11,7 +11,7 @@ Zotero over its remote debugging port, and Zotero is quit at the end.
     python3 tests/runtime/run.py 02 05           # the checks whose name starts so
     python3 tests/runtime/run.py --zotero /path/to/zotero --locale en-US --keep
 
-The book that the checks read is written by make_epub.py, next to this file.
+The books that the checks read are written by make_epub.py, next to this file.
 """
 import argparse, glob, json, os, platform, shutil, socket, subprocess, sys, tempfile, time, uuid
 
@@ -52,6 +52,7 @@ WRAPPER = """(async () => {
   try {
     const { Zotero } = ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs");
     const ROOT = %(root)s, XPI = %(xpi)s, VERSION = %(version)s, PLUGIN_ID = %(id)s, BOOK = %(book)s;
+    const BOOK_FIXED = %(fixed)s, BOOK_INLINE = %(inline)s;
     await Zotero.initializationPromise;
     // Never anywhere but in the profile made for these checks.
     if (!Zotero.DataDirectory.dir.startsWith(ROOT) || !PathUtils.profileDir.startsWith(ROOT)) throw new Error("not the test profile");
@@ -194,6 +195,10 @@ def main():
     shutil.copy(xpi, installed)
     book = os.path.join(root, "out", "book.epub")
     subprocess.run([sys.executable, os.path.join(HERE, "make_epub.py"), book], check=True)
+    # Two more, which declare their typefaces in their pages: one laid out page by page, one whose text flows.
+    fixed, inline = os.path.join(root, "out", "fixed.epub"), os.path.join(root, "out", "inline.epub")
+    subprocess.run([sys.executable, os.path.join(HERE, "make_epub.py"), "--fixed", fixed], check=True)
+    subprocess.run([sys.executable, os.path.join(HERE, "make_epub.py"), "--inline", inline], check=True)
 
     port = free_port()
     environment = dict(os.environ, HOME=os.path.join(root, "home"), CFFIXED_USER_HOME=os.path.join(root, "home"), MOZ_HEADLESS="1")
@@ -201,7 +206,7 @@ def main():
     zotero = subprocess.Popen([options.zotero, "-profile", os.path.join(root, "profile"), "-datadir", os.path.join(root, "data"),
                                "-no-remote", "-start-debugger-server", str(port)], env=environment, stdout=log, stderr=subprocess.STDOUT)
     constants = {"root": json.dumps(root), "xpi": json.dumps(installed), "version": json.dumps(version), "id": json.dumps(PLUGIN_ID),
-                 "book": json.dumps(book)}
+                 "book": json.dumps(book), "fixed": json.dumps(fixed), "inline": json.dumps(inline)}
     failed = 0
     try:
         deadline = time.time() + 90

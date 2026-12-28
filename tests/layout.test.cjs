@@ -62,15 +62,32 @@ test("every preset is a valid set of margins, and is recognised", () => {
   for (let [key, value] of Object.entries(Layout.PRESETS.original)) assert.equal(Layout.ORIGINAL[key], value, key);
 });
 
-test("every text preset is valid, is recognised, and leaves margins and paragraphs alone", () => {
+test("every text preset is valid, is recognised, and leaves the margins alone", () => {
+  let margins = ["side", "block", "gap", "width"];
   for (let [name, preset] of Object.entries(Layout.TEXT_PRESETS)) {
     let settings = Layout.normalize({ ...Layout.ORIGINAL, ...preset });
     for (let key of Object.keys(preset)) assert.equal(settings[key], preset[key], `${name}.${key}`);
     assert.equal(Layout.presetOf(settings, Layout.TEXT_PRESETS), name);
-    assert.equal(Layout.presetOf({ ...settings, paragraphs: "indented", side: 150 }, Layout.TEXT_PRESETS), name);
-    assert.deepEqual(Object.keys(preset).sort(), ["align", "font", "hyphens", "leading"]);
+    assert.equal(Layout.presetOf({ ...settings, side: 150, width: 30 }, Layout.TEXT_PRESETS), name);
+    assert.equal(Object.keys(preset).some(key => margins.includes(key)), false, name);
   }
+  // Zotero's text is the whole of it: every text setting, at Zotero's value.
+  let text = Object.keys(Layout.ORIGINAL).filter(key => !margins.includes(key) && key !== "size").sort();
+  assert.deepEqual(Object.keys(Layout.TEXT_PRESETS.original).sort(), text);
+  assert.deepEqual(Object.keys(Layout.TEXT_PRESETS.book).sort(), text);
+  // What is advised keeps to the typeface and the lines: paragraphs and finishing touches stay as they were.
+  assert.deepEqual(Object.keys(Layout.TEXT_PRESETS.recommended).sort(), ["align", "font", "hyphens", "leading"]);
+  let advisedWith = Layout.normalize({ ...Layout.TEXT_PRESETS.recommended, paragraphs: "spaced", figures: "oldstyle" });
+  assert.equal(Layout.presetOf(advisedWith, Layout.TEXT_PRESETS), "recommended");
+  // Zotero's text with paragraphs changed is no longer Zotero's text.
+  assert.equal(Layout.presetOf(Layout.normalize({ paragraphs: "spaced" }), Layout.TEXT_PRESETS), null);
   for (let [key, value] of Object.entries(Layout.TEXT_PRESETS.original)) assert.equal(Layout.ORIGINAL[key], value, key);
+  // A page set as a book is: justified, words cut sparingly, paragraphs indented, every finishing touch.
+  let printed = Layout.TEXT_PRESETS.book;
+  assert.ok(Layout.fonts.bundled(printed.font));
+  assert.ok(printed.leading >= 120 && printed.leading <= 145);
+  assert.deepEqual([printed.align, printed.hyphens, printed.paragraphs], ["justify", "limited", "indented"]);
+  for (let [key, value] of Object.entries(Layout.FINISH)) assert.equal(printed[key], value, key);
   // What is advised: a typeface that comes with the plugin, and a line spacing typographers would sign.
   let advised = Layout.TEXT_PRESETS.recommended;
   assert.ok(Layout.fonts.bundled(advised.font));
@@ -275,6 +292,46 @@ test("paragraph rules come only when asked for", () => {
   assert.match(spaced, /:is\(p, \[role=paragraph\], \[data-zel-par\]\) \{ margin-block: 0 0\.75em !important;/);
 });
 
+test("each finishing touch brings its own rules, and only when asked for", () => {
+  assert.deepEqual(Object.keys(Layout.FINISH), ["headings", "figures", "rhythm"]);
+  for (let [key, value] of Object.entries(Layout.FINISH)) {
+    assert.equal(Layout.ORIGINAL[key], "book", key);
+    assert.equal(Layout.normalize({ [key]: value })[key], value, key);
+    assert.equal(Layout.normalize({ [key]: "anything" })[key], "book", key);
+    assert.notEqual(Layout.css({ [key]: value }), "", key);
+  }
+  let plain = Layout.css({ side: 150, font: "Georgia", paragraphs: "spaced" });
+  assert.equal(/text-wrap|font-variant-numeric|--zel-line|@property/.test(plain), false);
+  // Headings: lines of like length, and no word cut.
+  let headings = Layout.css({ headings: "balanced" });
+  assert.match(headings, /replaced-body :is\(h1, h2, h3, h4, h5, h6, \[role=heading\]\) \{ text-wrap: balance !important; hyphens: manual !important; \}/);
+  assert.equal(/font-variant-numeric|--zel-line/.test(headings), false);
+  // Figures: among the small letters in the text, lined up in a table.
+  let figures = Layout.css({ figures: "oldstyle" });
+  assert.match(figures, /replaced-body \{ font-variant-numeric: oldstyle-nums !important; \}/);
+  assert.match(figures, /replaced-body :is\(table, math\) \{ font-variant-numeric: lining-nums tabular-nums !important; \}/);
+});
+
+test("with the rhythm, every space between blocks is a whole number of lines", () => {
+  let css = Layout.css({ rhythm: "lines" });
+  // A page must be told that the height of a line is a length, and that outside any other rule.
+  assert.match(css, /^@property --zel-line \{ syntax: "<length>"; inherits: true; initial-value: 24px; \}\n@media screen \{/);
+  assert.match(css, /replaced-body \{ --zel-line: 1lh; \}/);
+  assert.match(css, /:is\(blockquote, ul, ol, dl, pre, table, figure, hr\) \{ margin-block: var\(--zel-line\) !important; \}/);
+  // A list within a list is part of it.
+  assert.match(css, /:is\(ul, ol, dl\) :is\(ul, ol, dl\) \{ margin-block: 0 !important; \}/);
+  // A heading within the text: two lines before, one after. One that opens its part keeps the book's room.
+  assert.match(css, /\[role=heading\]\):not\(:first-child\) \{ margin-block: calc\(2 \* var\(--zel-line\)\) var\(--zel-line\) !important; \}/);
+  // Spaced paragraphs are then one line apart, and no longer three quarters of a letter.
+  let spaced = Layout.css({ rhythm: "lines", paragraphs: "spaced" });
+  assert.match(spaced, /\[data-zel-par\]\) \{ margin-block: 0 var\(--zel-line\) !important; text-indent: 0 !important; \}/);
+  assert.equal(/0\.75em/.test(spaced), false);
+  // Without it no rule starts outside the screen rules.
+  assert.match(Layout.css({ paragraphs: "spaced" }), /^@media screen \{/);
+  // Every rule is for a book whose text flows.
+  for (let line of css.split("\n").filter(line => /replaced-body/.test(line))) assert.match(line, /body:not\(\.fixed-layout\)/, line);
+});
+
 test("paragraphs alone are enough for rules to be written", () => {
   assert.notEqual(Layout.css({ ...Layout.ORIGINAL, paragraphs: "spaced" }), "");
 });
@@ -298,6 +355,9 @@ test("both languages have the same words", () => {
     for (let name of Layout.PARAGRAPHS) assert.ok(Strings[language].paragraphChoices[name] && Strings[language].paragraphTips[name], name);
     for (let name of Object.keys(Layout.TEXT_PRESETS)) assert.ok(Strings[language].textPresets[name] && Strings[language].textPresetTips[name], name);
     for (let name of Layout.ALIGNS) assert.ok(Strings[language].alignChoices[name] && Strings[language].alignTips[name], name);
+    for (let name of Object.keys(Layout.FINISH)) assert.ok(Strings[language].finishChoices[name] && Strings[language].finishTips[name], name);
+    assert.ok(Strings[language].fixedLayout && Strings[language].fixedMended.one);
+    assert.match(Strings[language].fixedMended.many, /\{n\}/);
     for (let name of ["none", ...Layout.HYPHENS]) assert.ok(Strings[language].hyphenChoices[name] && Strings[language].hyphenTips[name], name);
     for (let key of ["side", "block", "gap", "width", "font", "leading", "align", "hyphens", "paragraphs", "size", "scope"]) assert.ok(Strings[language][key], key);
     for (let name of Layout.SIZES) assert.ok(Strings[language].sizeChoices[name] && Strings[language].sizeTips[name], name);
@@ -327,7 +387,7 @@ test("the package holds every file the plugin loads", () => {
   let build = fs.readFileSync(path.join(root, "scripts", "build.py"), "utf8");
   let bootstrap = fs.readFileSync(path.join(root, "bootstrap.js"), "utf8");
   let loaded = [...bootstrap.matchAll(/"([a-z]+\.js)"/g)].map(match => match[1]);
-  assert.deepEqual(loaded, ["strings.js", "fonts.js", "layout.js", "books.js", "plugin.js"]);
+  assert.deepEqual(loaded, ["strings.js", "fonts.js", "layout.js", "books.js", "files.js", "colours.js", "plugin.js"]);
   for (let file of [...loaded, "bootstrap.js", "prefs.js", "manifest.json"]) {
     assert.ok(build.includes(`"${file}"`), file);
     assert.ok(fs.existsSync(path.join(root, file)), file);

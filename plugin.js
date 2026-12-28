@@ -4,10 +4,14 @@
 // appearance popup.
 var EpubLayoutPlugin = class {
   static PREF = "epubLayout.";
-  static KEYS = ["side", "block", "gap", "width", "font", "leading", "align", "hyphens", "paragraphs", "size"];
+  static KEYS = ["side", "block", "gap", "width", "font", "leading", "align", "hyphens", "paragraphs", "size", "headings", "figures", "rhythm"];
+  // Whether a page is given the typefaces of its book that the reader does not find.
+  static REPAIR = "repair";
   // Where the books that have settings of their own are kept.
   static BOOKS = "books";
-  static TABS = ["text", "margins"];
+  static TABS = ["text", "margins", "colours"];
+  // Zotero's own settings for the theme its reader uses, by day and by night.
+  static THEMES = { light: "reader.lightTheme", dark: "reader.darkTheme" };
   // Zotero's own setting for cutting words, shown here beside the others.
   static HYPHENATE = "reader.ebookHyphenate";
   static STYLE_ID = "epub-layout-style";
@@ -26,6 +30,18 @@ var EpubLayoutPlugin = class {
   // The look of the controls, in the reader's own colours.
   static UI_CSS = `
 #epub-layout-group .hidden { visibility: hidden; }
+#epub-layout-group [hidden] { display: none !important; }
+#epub-layout-group .zel-notice { margin: 0; color: var(--fill-secondary); font-size: 12px; line-height: 1.4; }
+#epub-layout-group .zel-toggles { gap: 4px; padding: 0; background: none; box-shadow: none; }
+#epub-layout-group .zel-toggles button { background: var(--fill-quinary); border-color: transparent; }
+#epub-layout-group .zel-swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#epub-layout-group .zel-swatch { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; height: 50px; padding: 4px;
+  border: 1px solid rgba(128, 128, 128, .35); border-radius: 6px; box-shadow: none; font: inherit; }
+#epub-layout-group .zel-swatch .sample { font-family: Georgia, serif; font-size: 17px; line-height: 1; }
+#epub-layout-group .zel-swatch .name { max-width: 100%; font-size: 10.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#epub-layout-group .zel-swatch.active { outline: 2px solid var(--color-accent, #4072e5); outline-offset: 1px; }
+#epub-layout-group .zel-swatch:focus-visible { box-shadow: 0 0 0 var(--width-focus-border) var(--color-focus-search); }
+#epub-layout-group .zel-hint { margin: 0; color: var(--fill-secondary); font-size: 11px; line-height: 1.35; }
 #epub-layout-group .zel-panel { display: flex; flex-direction: column; gap: 12px; }
 #epub-layout-group .zel-panel[hidden] { display: none; }
 #epub-layout-group .zel-rows { display: flex; flex-direction: column; gap: 12px; }
@@ -77,7 +93,7 @@ var EpubLayoutPlugin = class {
 .appearance-popup:has(> #epub-layout-group) > * { flex-shrink: 0; }
 `;
 
-  constructor({ Zotero, Components, ChromeUtils, pluginID, rootURI, layout, books, strings }) {
+  constructor({ Zotero, Components, ChromeUtils, pluginID, rootURI, layout, books, files, colours, strings }) {
     this.Zotero = Zotero;
     this.Components = Components;
     this.ChromeUtils = ChromeUtils;
@@ -86,6 +102,9 @@ var EpubLayoutPlugin = class {
     this.rootURI = rootURI;
     this.layout = layout;
     this.bookStore = books;
+    this.bookFiles = files;
+    this.colours = colours;
+    this.mending = true;
     this.fonts = layout.fonts;
     this.locale = String(Zotero.locale || "en");
     this.text = strings[this.locale.slice(0, 2).toLowerCase()] || strings.en;
@@ -113,6 +132,7 @@ var EpubLayoutPlugin = class {
     let { Zotero } = this;
     this.running = true;
     this.read();
+    this.mending = Zotero.Prefs.get(this.constructor.PREF + this.constructor.REPAIR) !== false;
     let tab = Zotero.Prefs.get(this.constructor.PREF + "tab");
     if (this.constructor.TABS.includes(tab)) this.tab = tab;
     // The toolbar of a reader is drawn when it opens, and again each time
@@ -123,6 +143,14 @@ var EpubLayoutPlugin = class {
       Zotero.Prefs.registerObserver(this.constructor.PREF + key, () => this.onPrefChange()));
     // Zotero applies its own setting itself: only the controls have to follow.
     this.prefObservers.push(Zotero.Prefs.registerObserver(this.constructor.HYPHENATE, () => this.running && this.applyAll()));
+    // A theme chosen, here or in Zotero's own row: the controls show which.
+    for (let name of Object.values(this.constructor.THEMES)) {
+      this.prefObservers.push(Zotero.Prefs.registerObserver(name, () => this.running && this.applyAll()));
+    }
+    this.prefObservers.push(Zotero.Prefs.registerObserver(this.constructor.PREF + this.constructor.REPAIR, () => {
+      this.mending = Zotero.Prefs.get(this.constructor.PREF + this.constructor.REPAIR) !== false;
+      if (this.running) this.applyAll();
+    }));
     for (let reader of Zotero.Reader._readers || []) this.attach(reader);
   }
 
@@ -144,6 +172,7 @@ var EpubLayoutPlugin = class {
           this.unmark(view);
         }
         for (let page of state.typefaces.keys()) this.dropTypefaces(page);
+        this.unmend(state);
         state.doc?.getElementById(this.constructor.GROUP_ID)?.remove();
         state.doc?.getElementById(this.constructor.UI_STYLE_ID)?.remove();
       }
@@ -379,6 +408,7 @@ var EpubLayoutPlugin = class {
           reader, win, doc: null, observer: null, watching: false,
           book: this.bookOf(reader),   // what names the book, for the settings it may have of its own
           typefaces: new Map(),   // a page -> which of the plugin's typefaces it has
+          mended: new Map(),      // a page -> the typefaces of its book it was given back
           sections: new Map(),    // a page -> what watches its sections come and go
           fontsOpen: false, query: ""
         };
@@ -443,10 +473,19 @@ var EpubLayoutPlugin = class {
     }
     let done = !!internal._primaryView;
     for (let view of this.views(state)) {
+      this.repair(state, view);
       if (!this.dress(state, view)) done = false;
     }
     this.popup(state);
     return done;
+  }
+
+  // The reader's own way of changing the layout without losing the place.
+  // It runs in the reader's own window, which must be allowed to call the change.
+  keeping(state, view, change) {
+    if (view.flow && typeof view._keepPosition === "function") view._keepPosition(this.Cu.exportFunction(change, state.win));
+    else change();
+    if (view.flow) view._handleViewUpdate?.();
   }
 
   // Give the page of a view the rules for the current settings, or take them
@@ -470,13 +509,7 @@ var EpubLayoutPlugin = class {
       if (!this.typeface(state, page, view._iframeWindow, entry)) return false;
       if (!this.usable(state, page, entry)) css = rules.plain;
     }
-    // The reader's own way of changing the layout without losing the place.
-    // It runs in the reader's own window, which must be allowed to call the change.
-    let keeping = change => {
-      if (view.flow && typeof view._keepPosition === "function") view._keepPosition(this.Cu.exportFunction(change, state.win));
-      else change();
-      if (view.flow) view._handleViewUpdate?.();
-    };
+    let keeping = change => this.keeping(state, view, change);
     if ((style ? style.textContent : "") !== css) {
       keeping(() => {
         if (!css) {
@@ -585,6 +618,186 @@ var EpubLayoutPlugin = class {
       }
       section.removeAttribute(MARKED);
     }
+  }
+
+  // ---- Colours ----
+
+  // Zotero's setting for the theme a reader shows now: the one for the
+  // night when the reader is in its dark colours, by its own choice or the
+  // computer's, and the one for the day otherwise.
+  themePref(state) {
+    let { light, dark } = this.constructor.THEMES;
+    let forced = state.reader._internalReader?._state?.colorScheme;
+    if (forced === "dark" || forced === "light") return forced === "dark" ? dark : light;
+    return state.win.matchMedia?.("(prefers-color-scheme: dark)").matches ? dark : light;
+  }
+
+  // The pair of colours a reader shows, if it is one of those offered here.
+  pairOf(state) {
+    return this.colours.named(String(this.Zotero.Prefs.get(this.themePref(state)) || ""));
+  }
+
+  // Put a pair of colours to use: it joins the themes of Zotero's reader,
+  // unless it is among them already, and is chosen as a click in Zotero's
+  // own row of themes chooses one. Zotero then shows it in every reader.
+  async setPair(state, name) {
+    let { Zotero, colours } = this;
+    let pair = colours.PAIRS.find(one => one.name === name);
+    if (!pair) return;
+    let library = Zotero.Libraries.userLibraryID;
+    let next = colours.added(Zotero.SyncedSettings.get(library, colours.SETTING), colours.theme(pair, this.text.colours[name]));
+    // The reader must know the theme before it is told to use it.
+    if (next) await Zotero.SyncedSettings.set(library, colours.SETTING, next);
+    if (!this.running || this.closed(state)) return;
+    Zotero.Prefs.set(this.themePref(state), colours.id(name));
+    this.applyAll();
+  }
+
+  // ---- The typefaces of a book ----
+
+  // What the reader holds of the book shown in a view, by where each file
+  // is in the book: see files.js. Null until the reader has it all.
+  held(view) {
+    let book = view.book;
+    let resources = book?.resources;
+    if (!resources?.urls?.length || !resources.replacementUrls?.length) return null;
+    let paths = [], addresses = [];
+    for (let i = 0; i < resources.urls.length; i++) {
+      let path = resources.absoluteUrls?.[i] ?? book.path?.resolve?.(resources.urls[i]);
+      if (typeof path !== "string") continue;
+      paths.push(path);
+      addresses.push(resources.replacementUrls[i]);
+    }
+    let pages = [...(book.spine?.spineItems || [])].map(item => String(item?.url || ""));
+    pages.push(String(book.path?.directory || "/"));
+    let index = this.bookFiles.index(paths, addresses, pages);
+    return index.files.size ? index : null;
+  }
+
+  // Give the page of a view the typefaces that its book declares in its
+  // own pages, and that the reader does not find (see files.js): each gets
+  // a twin, made from the file the reader holds. Looked at again each time
+  // the page is, since the style sheets of a book come in as the reader
+  // draws its sections.
+  repair(state, view) {
+    try {
+      let page = view._iframeDocument;
+      if (!page?.fonts || !view._iframeWindow) return;
+      let known = state.mended.get(page);
+      if (!this.running || !this.mending) {
+        if (known) this.unmend(state, page);
+        return;
+      }
+      if (!known) state.mended.set(page, known = { sheets: -1, index: null, faces: new Map(), waiting: false });
+      // Until the reader has drawn the whole book more sheets can come, also
+      // after the watch has stopped: look once more when it is done.
+      if (!view.initialized && !known.waiting && view.initializedPromise) {
+        known.waiting = true;
+        Promise.resolve(view.initializedPromise).then(() => this.running && this.watch(state), () => {});
+      }
+      let sheets = [...page.adoptedStyleSheets, ...page.styleSheets];
+      if (sheets.length === known.sheets) return;
+      if (!known.index) known.index = this.held(view);
+      if (!known.index) return;
+      known.sheets = sheets.length;
+      let wanted = [];
+      let look = rules => {
+        for (let rule of rules) {
+          // 5: a rule that declares a typeface.
+          if (rule.type === 5) {
+            let face = this.bookFiles.face(name => rule.style.getPropertyValue(name), known.index);
+            if (face && !known.faces.has(face.key)) {
+              known.faces.set(face.key, null);
+              wanted.push(face);
+            }
+          }
+          else if (rule.cssRules?.length) look(rule.cssRules);
+        }
+      };
+      for (let sheet of sheets) {
+        try {
+          look(sheet.cssRules);
+        }
+        catch (error) {
+          // A sheet from elsewhere than the book, which cannot be read.
+        }
+      }
+      if (wanted.length) this.mend(state, view, known, wanted);
+    }
+    catch (error) {
+      if (!this.wentAway(state, error)) this.Zotero.logError(error);
+    }
+  }
+
+  // Make the typefaces wanted, and put them in the page together once they
+  // can be drawn with: the text is then laid out anew only once.
+  async mend(state, view, known, wanted) {
+    let page = view._iframeDocument;
+    let pageWindow = view._iframeWindow;
+    let { Cu } = this;
+    let made = await Promise.all(wanted.map(async item => {
+      try {
+        let face = new pageWindow.FontFace(item.family, item.source, Cu.cloneInto(item.descriptors, pageWindow));
+        await this.within(face.load(), this.constructor.FONT_WAIT);
+        return face;
+      }
+      catch (error) {
+        // A file that is no typeface, or one the book has scrambled: the text keeps what it had.
+        return null;
+      }
+    }));
+    try {
+      if (!this.running || !this.mending || this.closed(state) || state.mended.get(page) !== known) return;
+      if (!made.some(Boolean)) return;
+      let add = () => {
+        wanted.forEach((item, i) => {
+          if (!made[i]) return;
+          page.fonts.add(made[i]);
+          known.faces.set(item.key, made[i]);
+        });
+      };
+      // A page laid out by its publisher has nothing that could move.
+      if (view._isFixedLayout || !view.initialized) add();
+      else this.keeping(state, view, add);
+      // The controls say what the book was given back.
+      this.watch(state);
+    }
+    catch (error) {
+      if (!this.wentAway(state, error)) this.Zotero.logError(error);
+    }
+  }
+
+  // Take back the typefaces given to a page, or to every page of a reader.
+  unmend(state, page = null) {
+    for (let [one, known] of [...state.mended]) {
+      if (page && one !== page) continue;
+      state.mended.delete(one);
+      try {
+        let take = () => {
+          for (let face of known.faces.values()) {
+            if (face) one.fonts.delete(face);
+          }
+        };
+        // While the plugin runs, a book whose text flows keeps its place.
+        let view = this.running ? this.views(state).find(other => other._iframeDocument === one) : null;
+        if (view && !view._isFixedLayout && view.initialized) this.keeping(state, view, take);
+        else take();
+      }
+      catch (error) {
+        if (!/dead object/.test(String(error))) this.Zotero.logError(error);
+      }
+    }
+  }
+
+  // How many typefaces the book of a reader was given back.
+  mended(state) {
+    let most = 0;
+    for (let known of state.mended.values()) {
+      let count = 0;
+      for (let face of known.faces.values()) if (face) count++;
+      most = Math.max(most, count);
+    }
+    return most;
   }
 
   // ---- Typefaces ----
@@ -957,7 +1170,7 @@ var EpubLayoutPlugin = class {
   build(state, popup) {
     let doc = state.doc;
     let text = this.text;
-    let { LIMITS, OPTIONAL, PRESETS, TEXT_PRESETS, ALIGNS, PARAGRAPHS, SIZES } = this.layout;
+    let { LIMITS, OPTIONAL, PRESETS, TEXT_PRESETS, ALIGNS, PARAGRAPHS, SIZES, FINISH } = this.layout;
     let make = (name, className, content) => {
       let node = doc.createElement(name);
       if (className) node.className = className;
@@ -1011,6 +1224,11 @@ var EpubLayoutPlugin = class {
 
     let group = make("div", "group");
     group.id = this.constructor.GROUP_ID;
+    // Said in place of the controls, for a book they cannot change.
+    let notice = make("p", "zel-notice");
+    notice.setAttribute("role", "note");
+    notice.hidden = true;
+    group.append(notice);
     // Whether what follows is for this book alone.
     let scope = choice(text.scope, "scope", ["all", "book"].map(name => [name, text.scopes[name]]), text.scopeTips);
     scope.classList.add("zel-scope");
@@ -1075,6 +1293,10 @@ var EpubLayoutPlugin = class {
     words.append(choice(text.align, "align", ALIGNS.map(name => [name, text.alignChoices[name]]), text.alignTips));
     words.append(choice(text.hyphens, "hyphenation", ["none", "normal", "limited"].map(name => [name, text.hyphenChoices[name]]), text.hyphenTips));
     words.append(choice(text.paragraphs, "paragraphs", PARAGRAPHS.map(name => [name, text.paragraphChoices[name]]), text.paragraphTips));
+    // Each of these is on or off by itself.
+    let finish = choice(text.finish, "finish", Object.keys(FINISH).map(name => [name, text.finishChoices[name]]), text.finishTips);
+    finish.querySelector(".zel-choice").classList.add("zel-toggles");
+    words.append(finish);
     group.append(words);
 
     // ---- The margins ----
@@ -1085,6 +1307,30 @@ var EpubLayoutPlugin = class {
     for (let key of ["side", "block", "gap", "width"]) rows.append(slider(key, key === "width" ? text.widthTip : ""));
     margins.append(rows);
     group.append(margins);
+
+    // ---- The colours ----
+    let tints = make("div", "zel-panel");
+    tints.dataset.panel = "colours";
+    let pairs = make("div", "zel-pick");
+    pairs.append(make("label", "", text.coloursLabel));
+    let swatches = make("div", "zel-swatches");
+    swatches.setAttribute("role", "group");
+    swatches.setAttribute("aria-label", text.coloursLabel);
+    for (let pair of this.colours.PAIRS) {
+      // Each is shown in its own colours, with how far apart they are.
+      let swatch = focusable(make("button", "zel-swatch"));
+      swatch.type = "button";
+      swatch.dataset.pair = pair.name;
+      swatch.style.backgroundColor = pair.background;
+      swatch.style.color = pair.foreground;
+      let contrast = this.colours.contrast(pair.background, pair.foreground).toLocaleString(this.locale, { maximumFractionDigits: 1 });
+      swatch.title = text.colourTips[pair.name] + " " + text.colourContrast.replace("{n}", contrast);
+      swatch.append(make("span", "sample", "Aa"), make("span", "name", text.colours[pair.name]));
+      swatches.append(swatch);
+    }
+    pairs.append(swatches);
+    tints.append(pairs, make("p", "zel-hint", text.coloursNote));
+    group.append(tints);
 
     this.fillFonts(state, group);
 
@@ -1121,6 +1367,11 @@ var EpubLayoutPlugin = class {
     });
     group.addEventListener("click", event => {
       let target = event.target;
+      let swatch = target.closest?.(".zel-swatch");
+      if (swatch) {
+        this.setPair(state, swatch.dataset.pair).catch(error => this.Zotero.logError(error));
+        return;
+      }
       let button = target.closest?.(".zel-choice button");
       if (button) {
         let setting = button.parentNode.dataset.setting;
@@ -1130,6 +1381,7 @@ var EpubLayoutPlugin = class {
         else if (setting === "preset") this.set(PRESETS[value], { state });
         else if (setting === "textPreset") this.setTextPreset(value, state);
         else if (setting === "hyphenation") this.setHyphenation(value, state);
+        else if (setting === "finish") this.set({ [value]: this.settingsOf(state)[value] === FINISH[value] ? "book" : FINISH[value] }, { state });
         else this.set({ [setting]: value }, { state });
         return;
       }
@@ -1232,7 +1484,20 @@ var EpubLayoutPlugin = class {
     let toggle = (node, name, on) => {
       if (node.classList.contains(name) !== on) node.classList.toggle(name, on);
     };
-    for (let panel of group.querySelectorAll(".zel-panel")) write(panel, "hidden", panel.dataset.panel !== this.tab);
+    // A book laid out page by page by its publisher keeps that layout: the
+    // controls give way to a few words saying so, and what was done for it.
+    let fixed = this.views(state).some(view => view._isFixedLayout);
+    let notice = group.querySelector(".zel-notice");
+    let said = "";
+    if (fixed) {
+      let count = this.mended(state);
+      said = text.fixedLayout;
+      if (count) said += " " + (count === 1 ? text.fixedMended.one : text.fixedMended.many.replace("{n}", count));
+    }
+    write(notice, "textContent", said);
+    write(notice, "hidden", !fixed);
+    write(group.querySelector(".zel-tabs"), "hidden", fixed);
+    for (let panel of group.querySelectorAll(".zel-panel")) write(panel, "hidden", fixed || panel.dataset.panel !== this.tab);
 
     for (let row of group.querySelectorAll(".zel-row")) {
       let key = row.dataset.setting;
@@ -1272,13 +1537,21 @@ var EpubLayoutPlugin = class {
       paragraphs: settings.paragraphs
     };
     // A book that cannot be named has no settings of its own to offer.
-    write(group.querySelector(".zel-scope"), "hidden", !state.book);
+    // Nor do the colours, which are Zotero's own setting for everything its reader shows.
+    write(group.querySelector(".zel-scope"), "hidden", fixed || !state.book || this.tab === "colours");
+    let pair = this.pairOf(state);
+    for (let swatch of group.querySelectorAll(".zel-swatch")) {
+      let on = swatch.dataset.pair === pair;
+      toggle(swatch, "active", on);
+      attribute(swatch, "aria-pressed", String(on));
+    }
     // How typefaces are sized says nothing while none is chosen.
     let sizing = group.querySelector(".zel-size");
     toggle(sizing, "off", !settings.font);
     write(sizing, "title", settings.font ? "" : text.sizeNoFont);
     for (let button of group.querySelectorAll(".zel-choice button")) {
-      let on = active[button.parentNode.dataset.setting] === button.dataset.value;
+      let setting = button.parentNode.dataset.setting;
+      let on = setting === "finish" ? settings[button.dataset.value] === layout.FINISH[button.dataset.value] : active[setting] === button.dataset.value;
       toggle(button, "active", on);
       attribute(button, "aria-pressed", String(on));
     }

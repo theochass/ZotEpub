@@ -1,13 +1,23 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Write the small, made-up EPUB that the runtime checks read.
+"""Write the small, made-up EPUBs that the runtime checks read.
 
 Only the Python standard library is used, and the same bytes come out each
 time. The text is invented for the occasion.
 
     python3 tests/runtime/make_epub.py /path/to/book.epub
+    python3 tests/runtime/make_epub.py --fixed /path/to/fixed.epub
+    python3 tests/runtime/make_epub.py --inline /path/to/inline.epub
+
+The first is a book whose text flows. The two others declare their typefaces
+in the pages themselves, where Zotero's reader does not find them: one is
+laid out page by page, each line at its place, as a publisher's tool makes
+them from a printed book; the other flows. Their typeface is one of those the
+plugin comes with (Bitter, under the SIL Open Font License), copied as it is.
 """
-import random, struct, sys, zipfile, zlib
+import os, random, struct, sys, zipfile, zlib
+
+FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "fonts", "bitter")
 
 TITLE = "Petit abécédaire des marées"
 AUTHOR = "Auteur fictif"
@@ -143,6 +153,142 @@ def chapters():
     return out
 
 
+def pack(target, files):
+    with zipfile.ZipFile(target, "w") as archive:
+        first = zipfile.ZipInfo("mimetype", (2026, 12, 24, 0, 0, 0))
+        archive.writestr(first, b"application/epub+zip")  # stored, and first, as the format asks
+        for name, data in files:
+            info = zipfile.ZipInfo(name, (2026, 12, 24, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, data)
+
+
+def typefaces():
+    """The two files both of the other books hold, under names that say nothing."""
+    out = []
+    for name, source in (("t1.ttf", "Bitter-Roman.ttf"), ("t2.ttf", "Bitter-Italic.ttf")):
+        with open(os.path.join(FONTS, source), "rb") as handle:
+            out.append(("OEBPS/fonts/" + name, handle.read()))
+    return out
+
+
+def package(identifier, title, layout, names, folder):
+    manifest = "\n".join('    <item id="c%d" href="%s/%s" media-type="application/xhtml+xml"/>' % (i, folder, name) for i, name in enumerate(names))
+    spine = "\n".join('    <itemref idref="c%d"/>' % i for i in range(len(names)))
+    return """<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id" prefix="rendition: http://www.idpf.org/vocab/rendition/#">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="id">urn:uuid:%s</dc:identifier>
+    <dc:title>%s</dc:title>
+    <dc:creator>%s</dc:creator>
+    <dc:language>fr</dc:language>
+    <meta property="dcterms:modified">2026-12-28T00:00:00Z</meta>%s
+  </metadata>
+  <manifest>
+    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+    <item id="t1" href="fonts/t1.ttf" media-type="font/ttf"/>
+    <item id="t2" href="fonts/t2.ttf" media-type="font/ttf"/>
+%s
+  </manifest>
+  <spine>
+%s
+  </spine>
+</package>
+""" % (identifier, title, AUTHOR, layout, manifest, spine)
+
+
+def contents(names, folder, label):
+    return ("""<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="fr" lang="fr">
+<head><title>Sommaire</title></head>
+<body>
+<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><h1>Sommaire</h1><ol>
+%s
+</ol></nav>
+</body>
+</html>
+""" % "\n".join('<li><a href="%s/%s">%s %d</a></li>' % (folder, name, label, i + 1) for i, name in enumerate(names)))
+
+
+FIXED_TITLE = "Affiches du port"
+
+# As the tools that turn a printed book into an EPUB write a page: its
+# typefaces declared in the page, under names of the tool's own, and each
+# line at a place given in pixels. The third typeface names a file that the
+# book does not hold.
+FIXED_STYLE = """@font-face {font-family:"zt1"; src:url(../fonts/t1.ttf)}
+@font-face {font-family:"zt2"; src:url("../fonts/t2.ttf"); font-style:italic}
+@font-face {font-family:"zt3"; src:url(../fonts/absent.ttf)}
+body {margin:0; width:600px; height:800px; position:relative}
+.li {position:absolute; left:60px; width:480px; white-space:nowrap; font-size:%dpx; line-height:1}
+.r {font-family:"zt1", monospace}
+.i {font-family:"zt2", monospace; font-style:italic}
+.g {font-family:"zt3", monospace}
+"""
+
+
+def build_fixed(target):
+    rng = random.Random(1947)
+    names = ["p%d.xhtml" % (index + 1) for index in range(3)]
+    files = [("META-INF/container.xml", CONTAINER.encode()),
+             ("OEBPS/content.opf", package("5d0c9b7a-3e2f-4a61-8c1d-2f7e6a9b1947", FIXED_TITLE,
+                                           '\n    <meta property="rendition:layout">pre-paginated</meta>\n    <meta property="rendition:spread">none</meta>',
+                                           names, "pages").encode()),
+             ("OEBPS/nav.xhtml", contents(names, "pages", "Affiche").encode())] + typefaces()
+    for index, name in enumerate(names):
+        lines = []
+        for row in range(12):
+            words = rng.choice(SENTENCES).split()[:5]
+            kind = "g" if row == 11 else "i" if row % 4 == 3 else "r"
+            lines.append('<div class="li %s" style="top:%dpx">%s</div>' % (kind, 80 + 50 * row, " ".join(words)))
+        # Every page has a sheet of its own: the size of its letters is its own.
+        body = """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="fr" lang="fr">
+<head><title>Affiche %d</title><meta name="viewport" content="width=600, height=800"/>
+<style type="text/css">
+%s</style></head>
+<body>
+%s
+</body>
+</html>
+""" % (index + 1, FIXED_STYLE % (20 + index), "\n".join(lines))
+        files.append(("OEBPS/pages/" + name, body.encode()))
+    pack(target, files)
+
+
+INLINE_TITLE = "Carnet des vents"
+
+
+def build_inline(target):
+    rng = random.Random(1953)
+    names = ["vent-%d.xhtml" % (index + 1) for index in range(2)]
+    files = [("META-INF/container.xml", CONTAINER.encode()),
+             ("OEBPS/content.opf", package("8a1e4d2c-6b3f-4c75-9d0e-1a2b3c4d1953", INLINE_TITLE, "", names, "text").encode()),
+             ("OEBPS/nav.xhtml", contents(names, "text", "Vent").encode())] + typefaces()
+    for index, name in enumerate(names):
+        paragraphs = "\n".join("<p>%s</p>" % " ".join(rng.choice(SENTENCES) for _ in range(rng.randint(4, 8))) for _ in range(14))
+        body = """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="fr" lang="fr">
+<head><title>Vent %d</title>
+<style type="text/css">
+@font-face { font-family: "Carnet"; src: url("../fonts/t1.ttf"); }
+@font-face { font-family: "Carnet"; src: url("../fonts/t2.ttf"); font-style: italic; }
+body { font-family: "Carnet", monospace; }
+h1 { font-size: 1.5em; margin: 1em 0; }
+p { margin: 0 0 0.6em; }
+</style></head>
+<body>
+<h1>Vent %d</h1>
+<p><em>Noté au jour le jour, sans rien corriger.</em></p>
+%s
+</body>
+</html>
+""" % (index + 1, index + 1, paragraphs)
+        files.append(("OEBPS/text/" + name, body.encode()))
+    pack(target, files)
+
+
 def build(target):
     parts = chapters()
     names = ["chapitre-%02d.xhtml" % (index + 1) for index in range(len(parts))]
@@ -173,15 +319,14 @@ def build(target):
     files = [("META-INF/container.xml", CONTAINER.encode()), ("OEBPS/content.opf", opf.encode()), ("OEBPS/nav.xhtml", nav.encode()),
              ("OEBPS/style.css", CSS.encode()), ("OEBPS/carte.png", png(900, 500))]
     files += [("OEBPS/" + name, page(title, body).encode()) for name, (title, body) in zip(names, parts)]
-    with zipfile.ZipFile(target, "w") as archive:
-        first = zipfile.ZipInfo("mimetype", (2026, 12, 24, 0, 0, 0))
-        archive.writestr(first, b"application/epub+zip")  # stored, and first, as the format asks
-        for name, data in files:
-            info = zipfile.ZipInfo(name, (2026, 12, 24, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o644 << 16
-            archive.writestr(info, data)
+    pack(target, files)
 
 
 if __name__ == "__main__":
-    build(sys.argv[1] if len(sys.argv) > 1 else "book.epub")
+    arguments = sys.argv[1:]
+    if arguments[:1] == ["--fixed"]:
+        build_fixed(arguments[1] if len(arguments) > 1 else "fixed.epub")
+    elif arguments[:1] == ["--inline"]:
+        build_inline(arguments[1] if len(arguments) > 1 else "inline.epub")
+    else:
+        build(arguments[0] if arguments else "book.epub")

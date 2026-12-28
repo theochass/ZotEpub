@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_FILES = (
     "books.js",
     "bootstrap.js",
+    "colours.js",
+    "files.js",
     "fonts.js",
     "icons/icon-48.png",
     "icons/icon-96.png",

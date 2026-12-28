@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Helpers shared by the checks. Each check file is the body of an async
 // function that ends with `return results;`. Given by the runner: Zotero, win
-// (the main window), ROOT (the temporary folder), XPI, VERSION, PLUGIN_ID and
-// BOOK (the made-up EPUB the checks read).
+// (the main window), ROOT (the temporary folder), XPI, VERSION, PLUGIN_ID,
+// BOOK (the made-up EPUB the checks read), and BOOK_FIXED and BOOK_INLINE (two
+// more, which declare their typefaces in their own pages).
 const results = [];
 const check = (label, passed, detail) => {
   let text = "";
@@ -46,21 +47,29 @@ const errors = () => {
   if (last && messages.length >= 250 && messages[0].microSecondTimeStamp > last) found.push("the console overflowed: errors may have been missed");
   Zotero.__epubLayoutSeen = newest;
   return found.filter(error => !error.includes(offline) && !/proxy|NS_ERROR_(PROXY|NET|UNKNOWN_HOST|CONNECTION)/i.test(error)
-    && !/uncaught exception: Object.*xpcom\/file\.js/.test(error) && !/NS_ERROR_SOCKET_ADDRESS_IN_USE.*Integration/.test(error));
+    && !/uncaught exception: Object.*xpcom\/file\.js/.test(error) && !/NS_ERROR_SOCKET_ADDRESS_IN_USE.*Integration/.test(error)
+    // Firefox's own start-up telemetry, a few minutes into a run, asks for a module that Zotero does not ship.
+    && !/Failed to load resource:\/\/gre\/modules\/PlacesDBUtils\.sys\.mjs/.test(error));
 };
 
 // ---- The book and its reader ----
 const epubReader = () => Zotero.Reader._readers.find(reader => reader._type === "epub");
 const viewOf = reader => reader?._internalReader?._primaryView;
 // Open the book, importing it the first time, and wait until its page is laid out.
-const openBook = async () => {
-  let attachment = (await Zotero.Items.getAll(Zotero.Libraries.userLibraryID)).find(item => item.isAttachment() && item.attachmentContentType === "application/epub+zip");
-  if (!attachment) {
-    let parent = new Zotero.Item("book");
-    parent.setField("title", "Petit abécédaire des marées");
+// A book of the library, by its title; imported from its file the first time.
+const bookNamed = async (title, file) => {
+  let all = await Zotero.Items.getAll(Zotero.Libraries.userLibraryID);
+  let parent = all.find(item => item.isRegularItem() && item.getField("title") === title);
+  if (!parent) {
+    parent = new Zotero.Item("book");
+    parent.setField("title", title);
     await parent.saveTx();
-    attachment = await Zotero.Attachments.importFromFile({ file: BOOK, parentItemID: parent.id });
   }
+  let attachment = Zotero.Items.get(parent.getAttachments()).find(item => item.attachmentContentType === "application/epub+zip");
+  return attachment || Zotero.Attachments.importFromFile({ file, parentItemID: parent.id });
+};
+const openBook = async () => {
+  let attachment = await bookNamed("Petit abécédaire des marées", BOOK);
   await Zotero.Reader.open(attachment.id);
   await until(() => viewOf(epubReader())?.flow, 20000);
   let view = viewOf(epubReader());
@@ -68,6 +77,39 @@ const openBook = async () => {
   await sleep(400);
   return epubReader();
 };
+// One of the two other books, in a tab of its own: its reader, once the whole book is drawn.
+const openOther = async (title, file) => {
+  let attachment = await bookNamed(title, file);
+  await Zotero.Reader.open(attachment.id);
+  let mine = () => Zotero.Reader._readers.find(reader => reader._type === "epub" && reader.itemID === attachment.id);
+  await until(() => viewOf(mine())?.flow, 20000);
+  await viewOf(mine()).initializedPromise;
+  await sleep(400);
+  return mine();
+};
+// Zotero's switch "Use original font": without it, a book whose text flows is drawn with Zotero's typeface.
+const ownTypeface = async (reader, on) => {
+  viewOf(reader).setAppearance(Cu.cloneInto({ ...JSON.parse(JSON.stringify(viewOf(reader).appearance || {})), useOriginalFont: on }, reader._iframeWindow));
+  await settle();
+};
+const closeReader = async reader => {
+  win.Zotero_Tabs.close(reader.tabID);
+  await until(() => !Zotero.Reader._readers.includes(reader), 5000);
+};
+// The typefaces a piece of text is really drawn with, as "name in the page <- name in the file", and whether
+// each was given to the page ("given") or comes from a rule of the book or from the computer.
+const usedFaces = (view, selector) => {
+  let page = view._iframeDocument, found = new Set();
+  for (let node of page.querySelectorAll(selector)) {
+    if (!node.getClientRects().length) continue;
+    let range = page.createRange();
+    range.selectNodeContents(node);
+    for (let face of win.InspectorUtils.getUsedFontFaces(range, 8)) found.add(`${face.CSSFamilyName} <- ${face.name}${face.rule ? "" : face.srcIndex === -1 ? " (computer)" : " (given)"}`);
+  }
+  return [...found].sort();
+};
+// What Zotero's reader logs by itself for a book that declares typefaces in its pages: it does not find their files.
+const ownFontErrors = error => /downloadable font: download failed/.test(error);
 const settle = () => sleep(450);
 // The mode of the reader: "paginated" or "scrolled"; one column (0) or two (1).
 const setMode = async (reader, flow, spread) => {
@@ -77,7 +119,10 @@ const setMode = async (reader, flow, spread) => {
 };
 
 // ---- Settings ----
-const ORIGINAL = { side: 40, block: 40, gap: 60, width: 0, font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book", size: "even" };
+const ORIGINAL = {
+  side: 40, block: 40, gap: 60, width: 0, font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book", size: "even",
+  headings: "book", figures: "book", rhythm: "book"
+};
 // Zotero's own setting for cutting words at the end of a line.
 const HYPHENATE = "reader.ebookHyphenate";
 const stored = () => Object.fromEntries(Object.keys(ORIGINAL).map(key => [key, Zotero.Prefs.get("epubLayout." + key)]));
@@ -152,13 +197,13 @@ const popupOf = async (reader, open = true) => {
   return reader._iframeWindow.document.querySelector(".appearance-popup");
 };
 const groupOf = reader => reader._iframeWindow.document.getElementById("epub-layout-group");
-// The sliders of one of the two tabs, as "position [what is written beside]".
+// The sliders of one of the tabs, as "position [what is written beside]".
 const rows = (reader, panel = "margins") => Object.fromEntries([...groupOf(reader).querySelectorAll(`.zel-panel[data-panel="${panel}"] .zel-row`)].map(row => {
   let input = row.querySelector("input");
   return [row.dataset.setting, input.value + " [" + row.querySelector(".value").textContent + "]" + (input.disabled ? " off" : "")];
 }));
 // Which button of each choice is marked as in use.
-const active = reader => Object.fromEntries([...groupOf(reader).querySelectorAll(".zel-choice")].map(row =>
+const active = reader => Object.fromEntries([...groupOf(reader).querySelectorAll(".zel-choice:not(.zel-toggles)")].map(row =>
   [row.dataset.setting, row.querySelector("button.active")?.dataset.value ?? null]));
 const showTab = async (reader, name) => {
   groupOf(reader).querySelector(`.zel-tabs button[data-value="${name}"]`).click();

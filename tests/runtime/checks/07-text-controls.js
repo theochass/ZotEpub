@@ -133,7 +133,7 @@ same("it leaves the paragraphs and the margins alone", [active(reader).paragraph
 await press(reader, "hyphenation", "none");
 same("without cutting, it is no longer the recommended preset", active(reader).textPreset, null);
 await press(reader, "textPreset", "original");
-same("Zotero's preset gives the text back to Zotero, and stores that", stored(), { ...ORIGINAL, paragraphs: "indented" });
+same("Zotero's preset gives the whole text back to Zotero, paragraphs included, and stores that", stored(), ORIGINAL);
 same("without touching Zotero's own setting for cutting", [Zotero.Prefs.get(HYPHENATE), active(reader).textPreset, active(reader).hyphenation], [false, "original", "none"]);
 
 await popupOf(reader, false);

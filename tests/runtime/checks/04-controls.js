@@ -1,4 +1,4 @@
-// The controls added to the reader's appearance popup: their two tabs, and the margins.
+// The controls added to the reader's appearance popup: their tabs, and the margins.
 errors();
 let reader = await openBook();
 let view = viewOf(reader);
@@ -13,7 +13,8 @@ check("the popup holds the controls", !!group && group.parentNode === popup);
 let order = [...popup.children].map(node => node === group ? "ours" : node.querySelector(".reflowable-appearance") ? "text" : node.querySelector(".themes") ? "themes" : "other");
 same("they come right after Zotero's own text settings", order.slice(order.indexOf("text"), order.indexOf("text") + 2), ["text", "ours"]);
 let french = Zotero.locale.startsWith("fr");
-same("they are in two tabs, named in Zotero's language", [...group.querySelectorAll(".zel-tabs button")].map(button => button.textContent), french ? ["Texte", "Marges"] : ["Text", "Margins"]);
+same("they are in three tabs, named in Zotero's language", [...group.querySelectorAll(".zel-tabs button")].map(button => button.textContent),
+  french ? ["Texte", "Marges", "Couleurs"] : ["Text", "Margins", "Colours"]);
 let shown = () => [...group.querySelectorAll(".zel-panel")].filter(panel => !panel.hidden && panel.getBoundingClientRect().height > 0).map(panel => panel.dataset.panel);
 same("one tab is shown at a time", [shown(), active(reader).tab], [["text"], "text"]);
 await showTab(reader, "margins");
@@ -23,8 +24,8 @@ same("the labels of the margins are in Zotero's language", labels("margins"),
   french ? ["Préréglages", "Marges latérales", "Marges haut et bas", "Espace entre les colonnes", "Largeur maximale des lignes"]
     : ["Presets", "Side margins", "Top and bottom margins", "Space between columns", "Maximum line width"]);
 same("and so are those of the text", labels("text"),
-  french ? ["Préréglages", "Police", "Taille des lettres", "Interligne", "Alignement", "Césure", "Paragraphes"]
-    : ["Presets", "Typeface", "Letter size", "Line spacing", "Alignment", "Hyphenation", "Paragraphs"]);
+  french ? ["Préréglages", "Police", "Taille des lettres", "Interligne", "Alignement", "Césure", "Paragraphes", "Finitions"]
+    : ["Presets", "Typeface", "Letter size", "Line spacing", "Alignment", "Hyphenation", "Paragraphs", "Finishing touches"]);
 same("the sliders show Zotero's values", rows(reader), { side: "40 [40 px]", block: "40 [40 px]", gap: "60 [60 px]", width: "52 [Auto]" });
 same("and each choice marks what is in use", active(reader),
   { scope: "all", tab: "margins", textPreset: "original", size: "even", align: "book", hyphenation: "normal", paragraphs: "book", preset: "original" });

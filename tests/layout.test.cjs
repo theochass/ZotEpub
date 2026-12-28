@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// layout.js: settings made trustworthy, the presets, the blocks taken for
+// paragraphs, and the style rules each setting becomes. Also that the files
+// around it agree with it: the stored defaults, the words in both
+// languages, the build script and the manifest.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -185,7 +189,9 @@ test("an alignment is given to the text, less what the book centres, tables and 
     let rule = css.split("\n").find(line => line.includes("text-align"));
     assert.match(rule, new RegExp(`text-align: ${value} !important;`));
     assert.ok(rule.includes(`:is(${Layout.ALIGNED}):not([${Layout.KEEP_ALIGN}], table *, figure *)`), rule);
-    assert.ok(rule.startsWith(":root:root:root body:not(.fixed-layout) replaced-body, "));
+    // The text as a whole too, unless it is the book's body rule that centres the page: its lines,
+    // which are marked, would otherwise be left with the alignment chosen to inherit.
+    assert.ok(rule.startsWith(`:root:root:root body:not(.fixed-layout) replaced-body:not([${Layout.KEEP_ALIGN}]), `), rule);
   }
   assert.equal(Layout.css({ align: "book" }), "");
 });
@@ -280,16 +286,50 @@ test("the cut of the highlights is named by the page rules and used by the layer
 });
 
 test("paragraph rules come only when asked for", () => {
-  assert.equal(/text-indent|margin-block: 0/.test(Layout.css({ side: 150 })), false);
+  assert.equal(/text-indent|margin-block/.test(Layout.css({ side: 150 })), false);
   let spaced = Layout.css({ paragraphs: "spaced" });
-  assert.match(spaced, /margin-block: 0 0\.75em !important; text-indent: 0 !important;/);
+  assert.match(spaced, /margin-block-end: 0\.75em !important; text-indent: 0 !important;/);
   let indented = Layout.css({ paragraphs: "indented" });
-  assert.match(indented, /text-indent: 1\.3em !important;/);
+  assert.match(indented, /margin-block-end: 0 !important; text-indent: 1\.3em !important;/);
   assert.match(indented, /\+ :is\(p, \[role=paragraph\], \[data-zel-par\]\) \{ text-indent: 0 !important; \}/);
   // A line the book centres is not pushed off its place.
-  assert.match(indented, /:is\(p, \[role=paragraph\], \[data-zel-par\]\)\[data-zel-align\] \{ text-indent: 0 !important; \}/);
+  assert.match(indented, /:is\(p, \[role=paragraph\], \[data-zel-par\]\):is\(\[data-zel-align\], \[data-zel-break\]\) \{ text-indent: 0 !important; \}/);
   // The blocks found to be paragraphs are spaced and indented with the others.
-  assert.match(spaced, /:is\(p, \[role=paragraph\], \[data-zel-par\]\) \{ margin-block: 0 0\.75em !important;/);
+  assert.match(spaced, /:is\(p, \[role=paragraph\], \[data-zel-par\]\) \{ margin-block-end: 0\.75em !important;/);
+});
+
+test("a paragraph the book sets apart keeps the room above it, and takes no indent", () => {
+  for (let choice of ["spaced", "indented"]) {
+    let css = Layout.css({ paragraphs: choice });
+    // The room above is taken away only where the book did not set the paragraph apart.
+    assert.match(css, /replaced-body :is\(p, \[role=paragraph\], \[data-zel-par\]\):not\(\[data-zel-break\]\) \{ margin-block-start: 0 !important; \}/, choice);
+    // And no rule takes it from every paragraph.
+    assert.equal(/margin-block: /.test(css), false, choice);
+  }
+  // The room tells it apart: no indent besides.
+  assert.match(Layout.css({ paragraphs: "indented" }), /\[data-zel-break\]\) \{ text-indent: 0 !important; \}/);
+  assert.equal(Layout.BREAK_MARK, "data-zel-break");
+});
+
+test("paragraphs in a list, a table cell or a caption are not indented", () => {
+  let indented = Layout.css({ paragraphs: "indented" });
+  assert.match(indented, /replaced-body :is\(li, td, th, caption, figcaption\) :is\(p, \[role=paragraph\], \[data-zel-par\]\) \{ text-indent: 0 !important; \}/);
+  // After the rule that indents, which it then outweighs.
+  assert.ok(indented.indexOf(":is(li, td, th, caption, figcaption)") > indented.indexOf("text-indent: 1.3em"));
+  assert.equal(Layout.css({ paragraphs: "spaced" }).includes(":is(li, td"), false);
+});
+
+test("the room above a paragraph sets it apart when it is clearly more than the others have", () => {
+  let rooms = aboves => aboves.map(above => ({ above, size: 16 }));
+  assert.deepEqual(Layout.setApart(rooms([0, 0, 32, 0, 4])), [false, false, true, false, false]);
+  // Counted from what the paragraphs usually have, not from nothing.
+  assert.deepEqual(Layout.setApart(rooms([16, 16, 16, 40, 16, 24])), [false, false, false, true, false, false]);
+  // In the measure of its own text: three quarters of its size, at the least.
+  assert.deepEqual(Layout.setApart([{ above: 0, size: 16 }, { above: 0, size: 16 }, { above: 12, size: 16 }, { above: 12, size: 32 }]), [false, false, true, false]);
+  // A paragraph alone has nothing to be compared with; what cannot be measured is not set apart.
+  assert.deepEqual(Layout.setApart(rooms([48])), [false]);
+  assert.deepEqual(Layout.setApart([{ above: NaN, size: 16 }, { above: 0, size: 16 }, { above: 40, size: NaN }]), [false, false, false]);
+  assert.deepEqual(Layout.setApart([]), []);
 });
 
 test("each finishing touch brings its own rules, and only when asked for", () => {
@@ -324,7 +364,7 @@ test("with the rhythm, every space between blocks is a whole number of lines", (
   assert.match(css, /\[role=heading\]\):not\(:first-child\) \{ margin-block: calc\(2 \* var\(--zel-line\)\) var\(--zel-line\) !important; \}/);
   // Spaced paragraphs are then one line apart, and no longer three quarters of a letter.
   let spaced = Layout.css({ rhythm: "lines", paragraphs: "spaced" });
-  assert.match(spaced, /\[data-zel-par\]\) \{ margin-block: 0 var\(--zel-line\) !important; text-indent: 0 !important; \}/);
+  assert.match(spaced, /\[data-zel-par\]\) \{ margin-block-end: var\(--zel-line\) !important; text-indent: 0 !important; \}/);
   assert.equal(/0\.75em/.test(spaced), false);
   // Without it no rule starts outside the screen rules.
   assert.match(Layout.css({ paragraphs: "spaced" }), /^@media screen \{/);
@@ -412,4 +452,25 @@ test("the plugin has an icon, in the two sizes Zotero asks for", () => {
   let drawing = fs.readFileSync(path.join(root, "icons", "icon.svg"), "utf8");
   assert.match(drawing, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 96 96"/);
   assert.equal(/<script|href=|url\((?!#)/.test(drawing), false, "the drawing stands alone");
+});
+
+test("the README says of centred paragraphs what the rules do", () => {
+  let readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+  // The rules spare a centred paragraph the indent: the README must not say the contrary.
+  assert.match(Layout.css({ paragraphs: "indented" }), /\[data-zel-align\][^{]*\{ text-indent: 0 !important; \}/);
+  assert.equal(/centré reçoit lui aussi le retrait/.test(readme), false);
+});
+
+test("the build script checks before it writes, and stops with words of its own", () => {
+  let build = fs.readFileSync(path.join(root, "scripts", "build.py"), "utf8");
+  // No check that Python leaves out when it is asked to run faster.
+  assert.equal(/^\s*assert\b/m.test(build), false);
+  // Every text is read and written as UTF-8, whatever the computer's own way.
+  let texts = build.match(/\b(?:read_text|write_text)\([^\n]*/g);
+  assert.ok(texts.length >= 4);
+  for (let call of texts) assert.match(call, /encoding="utf-8"/, call);
+  // The fonts are checked before the package is opened for writing.
+  let body = build.slice(build.indexOf("def build("));
+  let checked = body.indexOf("check_fonts()"), written = body.indexOf('zipfile.ZipFile(target, "w")');
+  assert.ok(checked > 0 && written > 0 && checked < written);
 });

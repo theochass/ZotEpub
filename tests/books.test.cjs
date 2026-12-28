@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// books.js: how a book is named, and how the settings that books have of
+// their own are read from one line of text and written back to it.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Books = require("../books.js");

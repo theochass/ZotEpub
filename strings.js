@@ -1,5 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 // The words of the interface, in the two languages it speaks.
+//
+// plugin.js takes the set whose name is the first two letters of Zotero's
+// language, and English for any other. The two sets must have the same
+// entries: a test compares them. Where words go with a choice or a typeface,
+// they are filed under the name that choice has in layout.js, colours.js or
+// fonts.js, so that a control finds its words by the value it stands for.
+// {n}, {name} and {what} are filled in by plugin.js when the words are shown.
 var EpubLayoutStrings = {
   en: {
     tabs: { text: "Text", margins: "Margins", colours: "Colours" },
@@ -110,7 +117,13 @@ var EpubLayoutStrings = {
       many: "ZotEpub gave it back {n} typefaces that Zotero's reader could not find."
     },
 
-    unsupported: "ZotEpub cannot work with this version of Zotero: its reader lacks {what}."
+    // For Zotero's log, not for the interface: what a reader lacks that the
+    // plugin goes on without, a reader left alone after the same error came
+    // again and again, and themes that Zotero keeps in a form not known here.
+    unsupported: "ZotEpub cannot work with this version of Zotero: its reader lacks {what}.",
+    lacking: "ZotEpub: the reader of this version of Zotero lacks {what}. What depends on it is left out for this book.",
+    leftAlone: "ZotEpub: the same error came {n} times from a reader. Its book is left as it is until it is opened again.",
+    themesUnknown: "ZotEpub: Zotero's reader keeps its themes in a form that this version does not know. Nothing was added to them."
   },
   fr: {
     tabs: { text: "Texte", margins: "Marges", colours: "Couleurs" },
@@ -221,8 +234,12 @@ var EpubLayoutStrings = {
       many: "ZotEpub lui a rendu {n} polices que le lecteur de Zotero ne trouvait pas."
     },
 
-    unsupported: "ZotEpub ne peut pas fonctionner avec cette version de Zotero : il manque à son lecteur {what}."
+    unsupported: "ZotEpub ne peut pas fonctionner avec cette version de Zotero : il manque à son lecteur {what}.",
+    lacking: "ZotEpub : il manque au lecteur de cette version de Zotero {what}. Ce qui en dépend est laissé de côté pour ce livre.",
+    leftAlone: "ZotEpub : la même erreur est revenue {n} fois dans un lecteur. Son livre est laissé tel quel jusqu'à sa prochaine ouverture.",
+    themesUnknown: "ZotEpub : le lecteur de Zotero garde ses thèmes sous une forme que cette version ne connaît pas. Rien n'y a été ajouté."
   }
 };
 
+// Under Node, for the tests: in Zotero the object is found by its name.
 if (typeof module !== "undefined") module.exports = EpubLayoutStrings;

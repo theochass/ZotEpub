@@ -4,7 +4,16 @@
 // (the main window), ROOT (the temporary folder), XPI, VERSION, PLUGIN_ID,
 // BOOK (the made-up EPUB the checks read), and BOOK_FIXED and BOOK_INLINE (two
 // more, which declare their typefaces in their own pages).
+//
+// The runner (run.py) puts this file before each check, inside the same
+// function, so every name here is a local of the check. The helpers reach
+// into the reader the same way the plugin does (its private fields, the
+// names of its popup): when Zotero changes one of them, the helper fails with
+// the plugin, which is what a check is for.
+
+// What the check gives back: one [label, passed, detail] for each thing looked at.
 const results = [];
+// Note one result. The detail, which says what was found, is only kept when the check failed.
 const check = (label, passed, detail) => {
   let text = "";
   if (!passed) {
@@ -13,8 +22,10 @@ const check = (label, passed, detail) => {
   }
   results.push([label, !!passed, text]);
 };
+// Note whether two values are the same, compared as they are written in JSON.
 const same = (label, actual, expected) => check(label, JSON.stringify(actual) === JSON.stringify(expected), { actual, expected });
 const sleep = ms => new Promise(resolve => win.setTimeout(resolve, ms));
+// Wait until test() gives something true, looking every 25 ms; false when it never did in the time given.
 const until = async (test, ms = 5000) => {
   for (let end = Date.now() + ms; Date.now() < end; await sleep(25)) if (await test()) return true;
   return !!(await test());
@@ -53,10 +64,12 @@ const errors = () => {
 };
 
 // ---- The book and its reader ----
+// The first reader of an EPUB that Zotero has open, in the order they were opened.
 const epubReader = () => Zotero.Reader._readers.find(reader => reader._type === "epub");
+// The page of a reader that holds the book (the first of the two when the view is split).
 const viewOf = reader => reader?._internalReader?._primaryView;
-// Open the book, importing it the first time, and wait until its page is laid out.
 // A book of the library, by its title; imported from its file the first time.
+// Gives back the attachment that is the EPUB, under an entry of that title.
 const bookNamed = async (title, file) => {
   let all = await Zotero.Items.getAll(Zotero.Libraries.userLibraryID);
   let parent = all.find(item => item.isRegularItem() && item.getField("title") === title);
@@ -68,6 +81,9 @@ const bookNamed = async (title, file) => {
   let attachment = Zotero.Items.get(parent.getAttachments()).find(item => item.attachmentContentType === "application/epub+zip");
   return attachment || Zotero.Attachments.importFromFile({ file, parentItemID: parent.id });
 };
+// Open the book, importing it the first time, and wait until its page is laid
+// out: until the reader says so, and a little more, for the plugin to have
+// come after it. Gives back the reader.
 const openBook = async () => {
   let attachment = await bookNamed("Petit abécédaire des marées", BOOK);
   await Zotero.Reader.open(attachment.id);
@@ -92,6 +108,7 @@ const ownTypeface = async (reader, on) => {
   viewOf(reader).setAppearance(Cu.cloneInto({ ...JSON.parse(JSON.stringify(viewOf(reader).appearance || {})), useOriginalFont: on }, reader._iframeWindow));
   await settle();
 };
+// Close the tab of a reader, and wait until Zotero has let go of the reader.
 const closeReader = async reader => {
   win.Zotero_Tabs.close(reader.tabID);
   await until(() => !Zotero.Reader._readers.includes(reader), 5000);
@@ -110,6 +127,7 @@ const usedFaces = (view, selector) => {
 };
 // What Zotero's reader logs by itself for a book that declares typefaces in its pages: it does not find their files.
 const ownFontErrors = error => /downloadable font: download failed/.test(error);
+// Long enough for a change to have reached the page: the plugin's rules, and the reader laying the page out again.
 const settle = () => sleep(450);
 // The mode of the reader: "paginated" or "scrolled"; one column (0) or two (1).
 const setMode = async (reader, flow, spread) => {
@@ -119,12 +137,14 @@ const setMode = async (reader, flow, spread) => {
 };
 
 // ---- Settings ----
+// The values with which the plugin changes nothing: a copy of those in layout.js, to be kept the same.
 const ORIGINAL = {
   side: 40, block: 40, gap: 60, width: 0, font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book", size: "even",
   headings: "book", figures: "book", rhythm: "book"
 };
 // Zotero's own setting for cutting words at the end of a line.
 const HYPHENATE = "reader.ebookHyphenate";
+// The plugin's settings as they are kept in Zotero's preferences.
 const stored = () => Object.fromEntries(Object.keys(ORIGINAL).map(key => [key, Zotero.Prefs.get("epubLayout." + key)]));
 // As the configuration editor would change them.
 const store = async values => {
@@ -191,11 +211,14 @@ const goTo = async (reader, href) => {
 };
 
 // ---- The appearance popup ----
+// Open the reader's appearance popup (or close it), and give back its element, null once closed.
+// Zotero builds it anew each time it is opened: an element kept from before is no longer the one shown.
 const popupOf = async (reader, open = true) => {
   reader._internalReader.toggleAppearancePopup(open);
   await sleep(350);
   return reader._iframeWindow.document.querySelector(".appearance-popup");
 };
+// What the plugin adds to the popup, or null when it is not there.
 const groupOf = reader => reader._iframeWindow.document.getElementById("epub-layout-group");
 // The sliders of one of the tabs, as "position [what is written beside]".
 const rows = (reader, panel = "margins") => Object.fromEntries([...groupOf(reader).querySelectorAll(`.zel-panel[data-panel="${panel}"] .zel-row`)].map(row => {
@@ -205,6 +228,7 @@ const rows = (reader, panel = "margins") => Object.fromEntries([...groupOf(reade
 // Which button of each choice is marked as in use.
 const active = reader => Object.fromEntries([...groupOf(reader).querySelectorAll(".zel-choice:not(.zel-toggles)")].map(row =>
   [row.dataset.setting, row.querySelector("button.active")?.dataset.value ?? null]));
+// Click one of the plugin's tabs, by its name: "margins", "text"…
 const showTab = async (reader, name) => {
   groupOf(reader).querySelector(`.zel-tabs button[data-value="${name}"]`).click();
   await sleep(150);
@@ -227,6 +251,7 @@ const slide = async (reader, key, value, release = true) => {
     await sleep(100);
   }
 };
+// Click the button of a choice: the one that gives this value to this setting.
 const press = async (reader, setting, value) => {
   let button = groupOf(reader).querySelector(`.zel-choice[data-setting="${setting}"] button[data-value="${value}"]`);
   await reveal(reader, button);
@@ -236,13 +261,16 @@ const press = async (reader, setting, value) => {
 // The list of typefaces: what it offers, as headings ("# ...") and names, the one in use marked with a star.
 const fontList = reader => [...groupOf(reader).querySelectorAll(".zel-font-list > *")].map(node =>
   node.classList.contains("zel-font-heading") ? "# " + node.textContent : node.textContent + (node.getAttribute("aria-selected") === "true" ? " *" : ""));
+// The line of the list that stands for a typeface, by the value it would store.
 const fontOption = (reader, value) => [...groupOf(reader).querySelectorAll(".zel-font-option")].find(option => option.dataset.value === value);
+// Open the list of typefaces (or close it), by its button, unless it is already so.
 const openFonts = async (reader, open = true) => {
   let button = groupOf(reader).querySelector(".zel-font-button");
   await reveal(reader, button);
   if ((button.getAttribute("aria-expanded") === "true") !== open) button.click();
   await sleep(150);
 };
+// Choose a typeface in the list, as a click on its line does.
 const pickFont = async (reader, value) => {
   await openFonts(reader);
   fontOption(reader, value).click();

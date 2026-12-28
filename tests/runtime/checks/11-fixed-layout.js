@@ -26,7 +26,7 @@ let widths = () => [...page.querySelectorAll(".li.r")].filter(line => line.getCl
 });
 let fitting = widths();
 check("nothing else is added to the page: no rule of the plugin, no mark", !page.getElementById("epub-layout-style")
-  && page.querySelectorAll("[data-zel-align], [data-zel-par], [data-zel-mono], [data-zel-marked]").length === 0);
+  && page.querySelectorAll("[data-zel-align], [data-zel-par], [data-zel-mono], [data-zel-break], [data-zel-marked]").length === 0);
 
 // Settings chosen for the books whose text flows do not reach this one.
 await store({ font: "bundled:literata", side: 150, leading: 160, align: "start", paragraphs: "spaced", headings: "balanced", figures: "oldstyle", rhythm: "lines" });

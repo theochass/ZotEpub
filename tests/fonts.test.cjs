@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// fonts.js and the fonts/ folder: the files of the typefaces that come with
+// the plugin are whole, licensed, listed with their checksums and packaged;
+// names are made safe; and what is offered, and found by a search, is right.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");

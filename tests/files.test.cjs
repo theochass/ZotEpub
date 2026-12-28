@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// files.js: finding, among the files the reader holds of a book, the one
+// that an address written in a page names, and what a rule that declares a
+// typeface becomes once its files are found.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Files = require("../files.js");

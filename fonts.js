@@ -6,6 +6,13 @@
 // The font files themselves are not under the licence of this code: each
 // family keeps its own, in its folder under fonts/. That is the SIL Open
 // Font License, except for Luciole (Creative Commons Attribution).
+//
+// A setting names a typeface in one of two ways: "bundled:" and a short name
+// for one that comes with the plugin, or the family's own name for one of
+// the computer. layout.js writes the names into its rules through stack();
+// plugin.js gives the files to the pages, asks the computer what it has,
+// and fills the list from offered() and search(). The build script reads
+// the list of files below as text, to check the package against it.
 var EpubLayoutFonts = {
   // How a setting names a typeface that comes with the plugin.
   MARK: "bundled:",
@@ -23,6 +30,13 @@ var EpubLayoutFonts = {
   // The typefaces that come with the plugin, each kind in the order it is
   // offered. A file holds one style: every weight of it where two weights
   // are given, one weight otherwise.
+  // Each is written as: its short name, which is also its folder under
+  // fonts/; its name; its kind; the generic family that stands in for the
+  // characters it lacks; and its files, each with its style and its weight
+  // or weights. The build script and a test look for exactly this shape: a
+  // family written otherwise would be left out of their reckoning. Below,
+  // each becomes { id, name, kind, generic, files }, a file being
+  // { path, style, weight } with its place among the plugin's files.
   BUNDLED: Object.freeze([
     ["literata", "Literata", "serif", "serif", [["Literata-Roman.woff2", "normal", "200 900"], ["Literata-Italic.woff2", "italic", "200 900"]]],
     ["source-serif-4", "Source Serif 4", "serif", "serif", [["SourceSerif4-Roman.woff2", "normal", "200 900"], ["SourceSerif4-Italic.woff2", "italic", "200 900"]]],
@@ -68,7 +82,8 @@ var EpubLayoutFonts = {
   // How many of each kind are offered at most; the others are a search away.
   OFFERED: Object.freeze({ serif: 10, sans: 6, legible: 5 }),
 
-  // The typeface of the plugin that a setting names, if it names one.
+  // The typeface of the plugin that a setting names, if it names one: its
+  // entry in BUNDLED, or null.
   bundled(value) {
     if (typeof value !== "string" || !value.startsWith(this.MARK)) return null;
     let id = value.slice(this.MARK.length);
@@ -77,6 +92,9 @@ var EpubLayoutFonts = {
 
   // A setting that can be trusted, whatever was stored or typed: a name ends
   // up inside a style rule. Empty for no typeface of our own.
+  // One of the plugin's typefaces is kept only if the plugin still has it;
+  // a name of the computer's is tidied, and refused when it is long or
+  // holds a sign that the names of typefaces do not have.
   clean(value) {
     if (typeof value !== "string") return "";
     if (value.startsWith(this.MARK)) return this.bundled(value) ? value : "";
@@ -86,18 +104,21 @@ var EpubLayoutFonts = {
     return name;
   },
 
-  // The name to show for a setting.
+  // The name to show for a setting; empty when it names nothing.
   label(value) {
     return this.bundled(value)?.name || this.clean(value);
   },
 
-  // The name the page knows the typeface by.
+  // The name the page knows the typeface by: the alias for one of the
+  // plugin's, the name itself for one of the computer's.
   family(value) {
     let entry = this.bundled(value);
     return entry ? this.ALIAS + entry.name : this.clean(value);
   },
 
   // serif or sans-serif when it is known, to stand in for missing characters.
+  // It is known for the plugin's typefaces and for those of SYSTEM; empty
+  // for any other.
   generic(value) {
     let entry = this.bundled(value);
     if (entry) return entry.generic;
@@ -124,6 +145,7 @@ var EpubLayoutFonts = {
   },
 
   // Whether the computer has a family of that name, among those it lists.
+  // installed: the names of the families the computer has, or nothing.
   has(installed, name) {
     let wanted = this.fold(name);
     return !!wanted && (installed || []).some(other => this.fold(other) === wanted);
@@ -134,14 +156,19 @@ var EpubLayoutFonts = {
     return String(text ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
   },
 
-  // The plugin's typefaces of one kind, as settings.
+  // The plugin's typefaces of one kind, as settings, in the order of BUNDLED.
   ofKind(kind) {
     return this.BUNDLED.filter(entry => entry.kind === kind).map(entry => this.MARK + entry.id);
   },
 
   // What to offer from the start, given the families the computer has:
   // the plugin's own, then the best of the computer's, kind by kind.
+  // Returns { bundled, computer }, both as settings. A family of the
+  // computer that bears the name of one of the plugin's is not offered: the
+  // plugin's own stands for it.
   offered(installed) {
+    // The computer's families by their name without case or accents, to be
+    // given back as the computer writes them.
     let have = new Map();
     for (let name of installed || []) have.set(this.fold(name), name);
     let ours = new Set(this.BUNDLED.map(entry => this.fold(entry.name)));
@@ -157,6 +184,7 @@ var EpubLayoutFonts = {
     }
     return {
       bundled: this.BUNDLED.map(entry => this.MARK + entry.id),
+      // Only a name that clean() leaves as it is can be stored and found again.
       computer: computer.filter(name => this.clean(name) === name)
     };
   },
@@ -164,6 +192,9 @@ var EpubLayoutFonts = {
   // The typefaces whose name holds the text typed, as settings: the
   // plugin's own first, then the installed families, those that start with
   // the text before the others, then by name.
+  // installed: the families the computer has. query: what was typed, read
+  // without regard to case or accents; nothing typed finds nothing. limit:
+  // how many to give at most.
   search(installed, query, limit = 40) {
     let wanted = this.fold(query);
     if (!wanted) return [];
@@ -180,4 +211,5 @@ var EpubLayoutFonts = {
   }
 };
 
+// Under Node, for the tests and for layout.js there: in Zotero the object is found by its name.
 if (typeof module !== "undefined") module.exports = EpubLayoutFonts;

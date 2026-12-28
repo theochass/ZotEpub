@@ -1,4 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
+// The settings as they are stored, each with the value it has until it is
+// changed. Zotero reads this file by itself when the plugin starts; plugin.js
+// then reads and writes the settings under these names, less the
+// "extensions.zotero." that Zotero adds. The layout settings must keep the
+// values of ORIGINAL in layout.js, each on a line written this way: a test
+// reads this file to compare them.
+//
 // Zotero's own values: until one is changed, the reader is left as it is.
 pref("extensions.zotero.epubLayout.side", 40);
 pref("extensions.zotero.epubLayout.block", 40);
@@ -14,8 +21,10 @@ pref("extensions.zotero.epubLayout.headings", "book");
 pref("extensions.zotero.epubLayout.figures", "book");
 pref("extensions.zotero.epubLayout.rhythm", "book");
 // Whether a page is given the typefaces of its book that Zotero's reader does not find.
+// It has no control: it is changed in Zotero's configuration editor.
 pref("extensions.zotero.epubLayout.repair", true);
-// The books that have settings of their own, as one line of text.
+// The books that have settings of their own, as one line of text: books.js
+// says how it is written.
 pref("extensions.zotero.epubLayout.books", "");
 // Which of the sets of controls was last looked at.
 pref("extensions.zotero.epubLayout.tab", "text");

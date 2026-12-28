@@ -14,14 +14,24 @@ in the pages themselves, where Zotero's reader does not find them: one is
 laid out page by page, each line at its place, as a publisher's tool makes
 them from a printed book; the other flows. Their typeface is one of those the
 plugin comes with (Bitter, under the SIL Open Font License), copied as it is.
+
+The runner (run.py) writes the three books in its temporary folder before it
+starts Zotero, and the checks and their helpers (lib.js) find them in the
+library by the titles given here: a title changed here must be changed there
+too.
 """
 import os, random, struct, sys, zipfile, zlib
 
+# The folder of the typeface that the two other books hold, in the plugin's own.
 FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "fonts", "bitter")
 
+# The first book as Zotero's library names it; the checks look for this title.
 TITLE = "Petit abécédaire des marées"
 AUTHOR = "Auteur fictif"
 
+# What every paragraph is drawn from. The sentences are in French so that the
+# reader has words to cut at the end of a line, by the rules of a language
+# that the pages declare.
 SENTENCES = [
     "La marée ne se presse jamais, et c'est pour cela qu'elle arrive toujours à l'heure.",
     "On reconnaît un port à l'odeur de ses cordages bien avant d'en voir les quais.",
@@ -49,11 +59,17 @@ SENTENCES = [
     "Le soir, la digue devient un promenoir où chacun vient vérifier l'horizon.",
 ]
 
+# The headings of the middle chapters, five to a chapter.
 ENTRIES = [
     "Amarre", "Balise", "Coefficient", "Digue", "Estran", "Flot", "Grève", "Houle", "Îlot", "Jusant",
     "Laisse de mer", "Marnage", "Noroît", "Onde", "Phare", "Quai", "Ressac", "Suroît", "Tangage", "Vase",
 ]
 
+# The one stylesheet of the first book. Each rule is there for a check: text
+# that the book centres or sets to the right, with a class of its own or by
+# inheriting it, and that the plugin must leave so; typefaces asked for by
+# name, which a chosen typeface replaces or not; a paragraph that forbids
+# cutting words; blocks that are paragraphs without being named so.
 CSS = """body { font-family: serif; }
 h1 { font-size: 1.6em; text-align: center; margin: 2em 0 1.5em; }
 h2 { font-size: 1.25em; margin: 1.8em 0 0.8em; text-transform: uppercase; }
@@ -76,6 +92,7 @@ span.lettrine { font-family: "Times New Roman", serif; }
 div.depeche { font-family: "Courier New", monospace; margin: 1em 0; }
 """
 
+# The file every EPUB starts from: it says where the description of the book is.
 CONTAINER = """<?xml version="1.0" encoding="UTF-8"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
   <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
@@ -84,13 +101,20 @@ CONTAINER = """<?xml version="1.0" encoding="UTF-8"?>
 
 
 def png(width, height):
-    """A plain gradient, so that the book holds one picture."""
+    """A plain gradient, so that the book holds one picture.
+
+    Returns the bytes of a PNG file of that many pixels, written by hand:
+    nothing but the standard library is needed for it.
+    """
+    # The pixels row by row, three bytes each, every row after a byte that
+    # says it is not filtered.
     rows = b""
     for y in range(height):
         row = b"\x00"
         for x in range(width):
             row += bytes((40 + 150 * x // width, 90 + 100 * y // height, 160))
         rows += row
+    # One piece of the file: its length, its kind and data, and their checksum.
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
@@ -99,6 +123,7 @@ def png(width, height):
 
 
 def page(title, body):
+    """A page of the first book: the body given, under the book's stylesheet."""
     return ("""<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="fr" lang="fr">
 <head><title>%s</title><link rel="stylesheet" type="text/css" href="style.css"/></head>
@@ -110,12 +135,21 @@ def page(title, body):
 
 
 def chapters():
+    """The chapters of the first book, as a list of (title, body of the page).
+
+    The checks name some of them by their place and by what they hold: an
+    order or a text changed here may have to be changed in the checks.
+    """
+    # Chance with a fixed start: the same text comes out each time.
     rng = random.Random(1912)
+    # A paragraph of so many sentences, between least and most.
     def paragraph(least, most):
         return "<p>%s</p>" % " ".join(rng.choice(SENTENCES) for _ in range(rng.randint(least, most)))
+    # A foreword: an epigraph that the book centres, plain paragraphs, and the picture.
     out = [("Avant-propos", "<h1>Avant-propos</h1>\n<p class=\"epigraph\">« La mer est un livre qu'on ne referme pas. »</p>\n"
             + "\n".join(paragraph(4, 8) for _ in range(9)) + "\n<img src=\"carte.png\" alt=\"Dégradé tenant lieu de carte\"/>\n"
             + "\n".join(paragraph(4, 8) for _ in range(4)))]
+    # Four chapters of plain text under headings, enough of it to fill many screens.
     for start in range(0, len(ENTRIES), 5):
         group = ENTRIES[start:start + 5]
         body = "<h1>%s – %s</h1>\n" % (group[0], group[-1])
@@ -154,6 +188,11 @@ def chapters():
 
 
 def pack(target, files):
+    """Write an EPUB at the path target, from a list of (name in the book, bytes).
+
+    Every file is given the same fixed time, and the order is the one of the
+    list: nothing in the archive depends on when or where it is written.
+    """
     with zipfile.ZipFile(target, "w") as archive:
         first = zipfile.ZipInfo("mimetype", (2026, 12, 24, 0, 0, 0))
         archive.writestr(first, b"application/epub+zip")  # stored, and first, as the format asks
@@ -165,7 +204,12 @@ def pack(target, files):
 
 
 def typefaces():
-    """The two files both of the other books hold, under names that say nothing."""
+    """The two files both of the other books hold, under names that say nothing.
+
+    Returns them as (name in the book, bytes): the upright and the italic of
+    the same typeface. The names tell the plugin nothing about the typeface,
+    as in the books that a tool makes: it has to go by what the pages declare.
+    """
     out = []
     for name, source in (("t1.ttf", "Bitter-Roman.ttf"), ("t2.ttf", "Bitter-Italic.ttf")):
         with open(os.path.join(FONTS, source), "rb") as handle:
@@ -174,7 +218,14 @@ def typefaces():
 
 
 def package(identifier, title, layout, names, folder):
-    manifest = "\n".join('    <item id="c%d" href="%s/%s" media-type="application/xhtml+xml"/>' % (i, folder, name) for i, name in enumerate(names))
+    """The description of one of the two other books: what it holds, and in what order.
+
+    identifier: the book's own number. layout: lines added to what is said of
+    the book, where a book laid out page by page says so; empty otherwise.
+    names: the files of its pages, in the order of reading. folder: where
+    they are, beside this description.
+    """
+    manifest ="\n".join('    <item id="c%d" href="%s/%s" media-type="application/xhtml+xml"/>' % (i, folder, name) for i, name in enumerate(names))
     spine = "\n".join('    <itemref idref="c%d"/>' % i for i in range(len(names)))
     return """<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id" prefix="rendition: http://www.idpf.org/vocab/rendition/#">
@@ -199,6 +250,7 @@ def package(identifier, title, layout, names, folder):
 
 
 def contents(names, folder, label):
+    """The table of contents of one of the two other books: one entry for each page, "label 1", "label 2"…"""
     return ("""<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="fr" lang="fr">
 <head><title>Sommaire</title></head>
@@ -211,6 +263,7 @@ def contents(names, folder, label):
 """ % "\n".join('<li><a href="%s/%s">%s %d</a></li>' % (folder, name, label, i + 1) for i, name in enumerate(names)))
 
 
+# The book laid out page by page, as Zotero's library names it.
 FIXED_TITLE = "Affiches du port"
 
 # As the tools that turn a printed book into an EPUB write a page: its
@@ -229,8 +282,14 @@ body {margin:0; width:600px; height:800px; position:relative}
 
 
 def build_fixed(target):
+    """Write the book laid out page by page: three pages of twelve short lines.
+
+    Most lines are in the upright typeface, some in the italic, and the last
+    of each page asks for the typeface whose file the book does not hold.
+    """
     rng = random.Random(1947)
     names = ["p%d.xhtml" % (index + 1) for index in range(3)]
+    # The book says of itself that its pages are laid out, and shown one at a time.
     files = [("META-INF/container.xml", CONTAINER.encode()),
              ("OEBPS/content.opf", package("5d0c9b7a-3e2f-4a61-8c1d-2f7e6a9b1947", FIXED_TITLE,
                                            '\n    <meta property="rendition:layout">pre-paginated</meta>\n    <meta property="rendition:spread">none</meta>',
@@ -257,10 +316,17 @@ def build_fixed(target):
     pack(target, files)
 
 
+# The book whose text flows and whose pages declare their typeface, as
+# Zotero's library names it.
 INLINE_TITLE = "Carnet des vents"
 
 
 def build_inline(target):
+    """Write the book whose text flows under a typeface declared in each page.
+
+    Two pages; the typeface is declared under one name, upright and italic,
+    by addresses that climb out of the folder of the pages.
+    """
     rng = random.Random(1953)
     names = ["vent-%d.xhtml" % (index + 1) for index in range(2)]
     files = [("META-INF/container.xml", CONTAINER.encode()),
@@ -290,6 +356,7 @@ p { margin: 0 0 0.6em; }
 
 
 def build(target):
+    """Write the first book: chapters of flowing text, one stylesheet, one picture."""
     parts = chapters()
     names = ["chapitre-%02d.xhtml" % (index + 1) for index in range(len(parts))]
     manifest = "\n".join('    <item id="c%d" href="%s" media-type="application/xhtml+xml"/>' % (i, name) for i, name in enumerate(names))
@@ -314,6 +381,7 @@ def build(target):
   </spine>
 </package>
 """ % (TITLE, AUTHOR, manifest, spine)
+    # The table of contents, one entry for each chapter, by its title.
     nav = page("Sommaire", '<nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><h1>Sommaire</h1><ol>\n%s\n</ol></nav>'
                % "\n".join('<li><a href="%s">%s</a></li>' % (name, title) for name, (title, _) in zip(names, parts)))
     files = [("META-INF/container.xml", CONTAINER.encode()), ("OEBPS/content.opf", opf.encode()), ("OEBPS/nav.xhtml", nav.encode()),
@@ -322,6 +390,8 @@ def build(target):
     pack(target, files)
 
 
+# Which book to write, and where: next to where the command is run when no
+# path is given.
 if __name__ == "__main__":
     arguments = sys.argv[1:]
     if arguments[:1] == ["--fixed"]:

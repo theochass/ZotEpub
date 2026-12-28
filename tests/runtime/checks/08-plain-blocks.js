@@ -38,6 +38,10 @@ let ornament = page.querySelector("replaced-body p.ornament") || null;
 await goTo(reader, "chapitre-06.xhtml");
 ornament = page.querySelector("replaced-body p.ornament");
 same("and so does a centred paragraph written as one", [ornament.hasAttribute("data-zel-align"), ems(ornament, "textIndent")], [true, 0]);
+// What the book sets apart by more room above it keeps that room, and what sits in a table cell is not indented.
+same("a paragraph the book sets apart keeps the room above it, and is marked as a break", [ornament.hasAttribute("data-zel-break"), ems(ornament, "marginTop"), ems(ornament, "textIndent")], [true, 1, 0]);
+let cell = page.querySelector("replaced-body td p");
+same("a paragraph in a table cell takes no indent", [!!cell, cell ? ems(cell, "textIndent") : null], [true, 0]);
 await goTo(reader, "chapitre-07.xhtml");
 
 Zotero.Prefs.set(HYPHENATE, false);

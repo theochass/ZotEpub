@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// colours.js: the contrast of the pairs of colours, the name each is kept
+// under, and the theme it becomes for Zotero's reader; and that strings.js
+// has words for every pair.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Colours = require("../colours.js");
@@ -79,9 +82,20 @@ test("adding a theme keeps those that were there, and leaves alone one already a
   // Added once: a second time changes nothing, even if its colours were changed in between.
   assert.equal(Colours.added(next, theme), null);
   assert.equal(Colours.added([{ ...theme, background: "#FFFFFF" }], theme), null);
-  // Zotero's reader fails on anything but a list: whatever was stored, a list comes out.
-  for (let stored of [undefined, null, "", {}, 3]) assert.deepEqual(Colours.added(stored, theme), [theme]);
+  // With nothing stored yet, the theme is the first. Zotero's reader fails on a list that holds
+  // anything but themes: only themes come out.
+  for (let stored of [undefined, null]) assert.deepEqual(Colours.added(stored, theme), [theme]);
   assert.deepEqual(Colours.added([null, "x", mine], theme), [mine, theme]);
+});
+
+test("what Zotero keeps as its themes is added to only when it is nothing yet, or a list", () => {
+  let theme = Colours.theme(Colours.PAIRS[1], "Crème");
+  for (let stored of [undefined, null, [], [{ id: "custom1" }]]) assert.equal(Colours.readable(stored), true, JSON.stringify(stored));
+  // Anything else is the user's own themes in a form this version does not know: it is never written over.
+  for (let stored of ["", "themes", {}, { custom1: {} }, 3, 0, false, true]) {
+    assert.equal(Colours.readable(stored), false, JSON.stringify(stored));
+    assert.equal(Colours.added(stored, theme), null, JSON.stringify(stored));
+  }
 });
 
 test("every pair has a name and a few words in both languages", () => {

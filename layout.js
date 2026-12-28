@@ -1,9 +1,26 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 // What the layout settings are, and the style rules they become in the page
 // of an EPUB. Nothing here touches Zotero, so that it can be tested alone.
+//
+// plugin.js stores the settings, puts the rules of css() in the page of
+// each book, and marks in that page what the rules need marked (see
+// KEEP_ALIGN, PARAGRAPH_MARK and MONO_MARK). fonts.js says what a typeface
+// setting can be. prefs.js repeats the values of ORIGINAL, and strings.js
+// has words for every choice named here.
+//
+// The rules are written against the page as Zotero's reader builds it: the
+// names of its classes, of its elements and of its variables are the
+// reader's own, not something it promises to keep. They are pointed out in
+// marginRules() and textRules(). A rule whose names the reader no longer
+// uses simply applies to nothing.
 var EpubLayout = {
   // The values Zotero's reader is built with. With exactly these, the plugin
   // adds nothing to the page.
+  // side and block: the margins beside the text, and above and below it;
+  // gap: the space between two columns; width: the longest a line may be;
+  // font: the typeface; leading: the line spacing; then how the text is
+  // aligned, how words are cut, how paragraphs are told apart, how a
+  // typeface is sized, and the three finishing touches.
   ORIGINAL: Object.freeze({
     side: 40, block: 40, gap: 60, width: 0,
     font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book", size: "even",
@@ -26,6 +43,10 @@ var EpubLayout = {
   // Which of the numbers above can be 0, for "as Zotero has it".
   OPTIONAL: Object.freeze(["width", "leading"]),
 
+  // What each choice can be. "book" leaves the matter to the book, and to
+  // Zotero where the book says nothing. Words not cut at all is not among
+  // the ways to cut them: that is a setting of Zotero's own, which plugin.js
+  // shows beside these two.
   ALIGNS: Object.freeze(["book", "start", "justify"]),
   HYPHENS: Object.freeze(["normal", "limited"]),
   PARAGRAPHS: Object.freeze(["book", "spaced", "indented"]),
@@ -49,7 +70,8 @@ var EpubLayout = {
   // about what Literata, Atkinson Hyperlegible and Georgia have of themselves.
   EVEN_X_HEIGHT: 0.5,
 
-  // Margins at one click.
+  // Margins at one click. "original" is also how marginRules() knows that
+  // the margins are Zotero's, and writes nothing for them.
   PRESETS: Object.freeze({
     original: Object.freeze({ side: 40, block: 40, gap: 60, width: 0 }),
     airy: Object.freeze({ side: 90, block: 60, gap: 90, width: 34 }),
@@ -63,6 +85,8 @@ var EpubLayout = {
   // paragraphs. "book" sets the text as a printed book is set: justified,
   // with words cut sparingly, paragraphs told apart by an indent and no
   // space, lines a little closer, and the three finishing touches.
+  // A preset names only the settings it changes: the others are left as
+  // they were, and are not looked at to tell whether the preset is in effect.
   TEXT_PRESETS: Object.freeze({
     original: Object.freeze({
       font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book", headings: "book", figures: "book", rhythm: "book"
@@ -76,7 +100,9 @@ var EpubLayout = {
 
   // What marks, in the page, a paragraph that the book centres or sets to
   // the right: the choice of alignment leaves those alone. And the elements
-  // that can carry the mark, which are those the choice applies to.
+  // that can carry the mark, which are those the choice applies to. The
+  // text of a part of the book as a whole carries it too, when it is the
+  // book's rule for the body of the page that centres it.
   KEEP_ALIGN: "data-zel-align",
   ALIGNED: "p, [role=paragraph], li, dd, div, blockquote",
 
@@ -84,6 +110,8 @@ var EpubLayout = {
   // blocks holding text. The plugin marks those in the page, so that what is
   // chosen for paragraphs, and the cutting of words, reaches them too. These
   // are the blocks that can be such a paragraph, and what they must not hold.
+  // The marks are attributes with no value, put in the page and taken away
+  // by plugin.js; nothing but the rules below reads them.
   PARAGRAPH_MARK: "data-zel-par",
   PARAGRAPH_LIKE: "div, section, article",
   BLOCKS: "p, div, ul, ol, dl, table, h1, h2, h3, h4, h5, h6, blockquote, section, article, aside, figure, pre, hr, header, footer, nav, form, address",
@@ -92,6 +120,12 @@ var EpubLayout = {
   // as it does code. These are the elements that can say so.
   MONO_MARK: "data-zel-mono",
   MONO_CANDIDATES: "[class], [style], font[face]",
+  // A paragraph that the book sets apart from the one before, by more room
+  // above it than the others have, is marked as well: what is chosen for
+  // paragraphs leaves it that room. The room counts when it is larger than
+  // the usual one by this share of the paragraph's text size.
+  BREAK_MARK: "data-zel-break",
+  BREAK_ROOM: 0.75,
 
   // Prose is told from the lines of a poem, of a table of contents or of a
   // title page by its length: among blocks side by side, at least this share
@@ -106,6 +140,9 @@ var EpubLayout = {
   // The one rule put inside the layer where the reader draws highlights. It
   // does nothing by itself: the cut it names exists only while the rules of
   // css() are in the page, and the book is read page by page.
+  // .annotation-container is the reader's name for what holds the
+  // highlights in that layer: under another name, they would no longer be
+  // cut at the edge of the page, and could show in a wide margin.
   OVERLAY_CSS: ".annotation-container { clip-path: var(--zel-clip, none); }",
 
   // Letters and spaces that fit in a line one text size wide, on average, in
@@ -113,8 +150,14 @@ var EpubLayout = {
   CHARACTERS_PER_UNIT: 2.2,
 
   // Settings that can be trusted, whatever was stored or typed.
+  // raw: settings by name, some of them, all of them, or anything at all.
+  // Returns a new object with every setting: a number is brought within its
+  // limits and onto its step, a choice that is not among those offered
+  // becomes Zotero's, and so does whatever is missing.
   normalize(raw) {
     let source = raw && typeof raw === "object" ? raw : {};
+    // A number: Zotero's value when it is no number; 0 when it may be 0 and
+    // is not above it; the nearest step within the limits otherwise.
     let number = (key) => {
       let [least, most, step] = this.LIMITS[key];
       let value = Number(source[key]);
@@ -122,6 +165,7 @@ var EpubLayout = {
       if (this.OPTIONAL.includes(key) && value <= 0) return 0;
       return Math.min(most, Math.max(least, Math.round(value / step) * step));
     };
+    // One of the choices offered, or Zotero's.
     let one = (key, among) => among.includes(source[key]) ? source[key] : this.ORIGINAL[key];
     return {
       side: number("side"),
@@ -140,6 +184,8 @@ var EpubLayout = {
     };
   },
 
+  // Whether these settings are Zotero's own, so that nothing is to be added
+  // to the page. settings: as normalize() gives them.
   // How typefaces are sized changes nothing while none is chosen.
   isOriginal(settings) {
     return Object.keys(this.ORIGINAL).every(key => key === "size" || settings[key] === this.ORIGINAL[key]);
@@ -160,6 +206,7 @@ var EpubLayout = {
 
   // Whether a value of font-family, as the page computes it, asks for
   // fixed-width type: by the generic name, or by a first name known for it.
+  // family: a list of names with commas between them, quoted or not.
   fixedWidth(family) {
     let names = String(family || "").split(",").map(name => name.trim().replace(/^["']|["']$/g, "").toLowerCase());
     if (names.includes("monospace")) return true;
@@ -169,10 +216,18 @@ var EpubLayout = {
   // The blocks under a node that are paragraphs in all but name: each holds
   // text and no other block, no line break and no picture, and stands among
   // blocks of running prose. Asks of the nodes only what any page gives.
+  // root: the element that holds one section of the book, or nothing.
+  // Returns the blocks found, as a list of nodes; nothing is changed in the
+  // page.
   paragraphs(root) {
     if (!root) return [];
+    // What a block must not hold to be a paragraph, and what it must not be
+    // inside of: a paragraph by name, a heading, a list, a table or a figure
+    // have their own ways.
     let inside = this.BLOCKS + ", br, img, svg, video, audio, iframe, object, canvas";
     let apart = "p, [role=paragraph], h1, h2, h3, h4, h5, h6, [role=heading], li, dt, dd, table, figure, pre, nav, header, footer, aside";
+    // The blocks that could be paragraphs, with their length, gathered by
+    // the element they sit in: side by side, they are judged together.
     let groups = new Map();
     for (let node of root.querySelectorAll(this.PARAGRAPH_LIKE)) {
       if (node.querySelector(inside) || node.closest(apart)) continue;
@@ -182,6 +237,8 @@ var EpubLayout = {
       if (!group) groups.set(node.parentNode, group = []);
       group.push({ node, length });
     }
+    // A group with enough long blocks is prose, and all its blocks are
+    // paragraphs, the short ones too: a line of dialogue among others.
     let found = [];
     for (let group of groups.values()) {
       let long = group.filter(one => one.length >= this.PROSE_LENGTH).length;
@@ -190,8 +247,25 @@ var EpubLayout = {
     return found;
   },
 
+  // Which paragraphs the book sets apart from the one before by the room
+  // it gives above them: a change of scene, a signature, a new start.
+  // rooms: for each paragraph of one part of the book, in their order,
+  // { above, size }: the room above it and the size of its text, both in
+  // pixels. Returns true or false for each, in the same order. The room is
+  // compared with what the paragraphs of that part usually have, which is
+  // what half of them have at the most: a book that spaces all its
+  // paragraphs sets none apart by that. A paragraph alone has nothing to be
+  // compared with, and one that could not be measured is not set apart.
+  setApart(rooms) {
+    let known = rooms.map(one => one.above).filter(above => Number.isFinite(above)).sort((a, b) => a - b);
+    let usual = known.length ? known[Math.floor((known.length - 1) / 2)] : 0;
+    return rooms.map(one => Number.isFinite(one.above) && Number.isFinite(one.size) && one.size > 0 && one.above - usual >= this.BREAK_ROOM * one.size);
+  },
+
   // The name of the preset whose values these are, if any: among those for
   // the margins, or those given.
+  // Only the settings a preset names are compared; the first preset that
+  // fits is the one named. Null when none fits.
   presetOf(settings, presets = this.PRESETS) {
     for (let [name, preset] of Object.entries(presets)) {
       if (Object.keys(preset).every(key => settings[key] === preset[key])) return name;
@@ -204,13 +278,17 @@ var EpubLayout = {
     return leading / 100;
   },
 
-  // About how many characters a line of that width holds.
+  // About how many characters a line of that width holds, to the nearest
+  // five. width: in multiples of the text size, as the setting counts it.
   characters(width) {
     return Math.round(width * this.CHARACTERS_PER_UNIT / 5) * 5;
   },
 
   // The rules for these settings: empty for Zotero's own values, so that the
   // reader is then left exactly as it is.
+  // raw: settings as they come; they are made trustworthy here. Returns the
+  // text of a style sheet. Its rules are for the screen only: a page sent
+  // to a printer is left to Zotero.
   css(raw) {
     let settings = this.normalize(raw);
     if (this.isOriginal(settings)) return "";
@@ -223,8 +301,26 @@ var EpubLayout = {
 
   // The margins, the gap and the width of the lines. Nothing when they are
   // Zotero's: a reader who only chose a typeface keeps Zotero's own layout.
+  // settings: as normalize() gives them. Returns a list of rules.
+  //
+  // What these rules take from Zotero's reader, and would lose with it:
+  // - on the body of the page, the class flow-mode-paginated or
+  //   flow-mode-scrolled for the way the book is read, and fixed-layout for
+  //   a book laid out by its publisher, which no rule here touches;
+  // - under the body, the element .sections that holds the text, with the
+  //   class spread-mode-none for one column or spread-mode-odd for two, and
+  //   in it one .section-container for each part of the book, whose text
+  //   sits in an element named replaced-body;
+  // - on the root, data-page-width for Zotero's own choice of a page width;
+  // - the variables --block-margin, the margin above and below the text,
+  //   and --media-max-width, the room a picture may take.
+  // The lengths 650px and 800px below are Zotero's too: the page widths it
+  // calls narrow and normal. Were Zotero to change them, a single column
+  // with no line width chosen here would keep the old ones.
   marginRules(settings) {
     if (this.presetOf(settings) === "original") return [];
+    // The root is named three times over so that these rules outweigh the
+    // reader's own, however precisely the reader names what it styles.
     let paged = ":root:root:root body.flow-mode-paginated:not(.fixed-layout)";
     let scrolled = ":root:root:root body.flow-mode-scrolled:not(.fixed-layout)";
     let rules = [
@@ -284,9 +380,13 @@ var EpubLayout = {
   column-count: 2;
   --media-max-width: calc((100vw - 2 * var(--zel-inline) - var(--zel-gap)) / 2);
 }`,
+      // A book that scrolls has no neighbouring pages to hide: only the
+      // margins beside the text, and pictures that stay within them.
       `${scrolled} > .sections { margin-inline: var(--zel-side); }`,
       `${scrolled} replaced-body :is(img, svg, audio, video) { max-inline-size: min(100vw - 2 * var(--zel-side), 100%) !important; }`
     ];
+    // Read page by page, the longest line is seen to by the margins above.
+    // In a book that scrolls, each part of it is given the width instead.
     if (settings.width) {
       rules.push(`${scrolled} > .sections > .section-container { max-inline-size: round(down, var(--zel-max), 1px); }`);
     }
@@ -295,7 +395,21 @@ var EpubLayout = {
 
   // The typeface, the line spacing, the alignment, the cutting of words and
   // the paragraphs.
+  // settings: as normalize() gives them. Returns a list of rules, empty
+  // when the text is as Zotero shows it.
+  //
+  // What these rules take from Zotero's reader, and would lose with it:
+  // - replaced-body, the element the reader puts in place of the body of
+  //   each part of the book, and the class fixed-layout on the page's body;
+  // - the class hyphenate on the root, there while Zotero lets words be cut;
+  // - the variables --content-line-height, which the reader's own rules
+  //   read for the line spacing of every element,
+  //   --content-line-height-compensation, by which it widens that spacing
+  //   for some scripts, and --content-font-family, its own typeface (the
+  //   last is named in fonts.js).
   textRules(settings) {
+    // The text of a book whose text flows; and the same, named so as to
+    // outweigh the rules of the reader and of the book.
     let book = "body:not(.fixed-layout) replaced-body";
     let text = ":root:root:root " + book;
     let headings = ":is(h1, h2, h3, h4, h5, h6, [role=heading])";
@@ -327,14 +441,19 @@ var EpubLayout = {
       let value = settings.align === "justify" ? "justify" : "start";
       // What the book centres or sets to the right carries a mark, put
       // there by the plugin, and is left as the book has it. Tables and
-      // figures too.
+      // figures too. The text as a whole takes the alignment as well, for
+      // what is not written in a block of its own; unless it carries the
+      // mark itself, which says that the book centres the page from its
+      // rule for the body: the lines of such a page are spared by their
+      // mark, and must not then inherit the alignment chosen.
       let aligned = `:is(${this.ALIGNED}):not([${this.KEEP_ALIGN}], table *, figure *)`;
-      rules.push(`${text}, ${text} ${aligned} { text-align: ${value} !important; }`);
+      rules.push(`${text}:not([${this.KEEP_ALIGN}]), ${text} ${aligned} { text-align: ${value} !important; }`);
       // Justified lines need words that can be cut, or the spaces between
       // them grow: where the reader allows cutting, the book cannot refuse it.
       if (value === "justify") rules.push(`:root:root.hyphenate ${book} ${aligned} { hyphens: auto !important; }`);
     }
     if (settings.hyphens === "limited") {
+      // Set on the text as a whole, and handed down to whatever is cut.
       rules.push(`${text} { hyphenate-limit-chars: ${this.HYPHEN_LIMIT} !important; }`);
     }
     if (this.treatsBlocks(settings)) {
@@ -365,20 +484,39 @@ var EpubLayout = {
       rules.push(`${text} :is(ul, ol, dl) :is(ul, ol, dl) { margin-block: 0 !important; }`);
       rules.push(`${text} ${headings}:not(:first-child) { margin-block: calc(2 * var(--zel-line)) var(--zel-line) !important; }`);
     }
+    // Paragraphs are told apart by a space or by an indent, never both: each
+    // choice takes away what the other gives, and what the book gave. All
+    // but the room above a paragraph that the book sets apart from the one
+    // before, which carries a mark: the room below a paragraph and the room
+    // above it are therefore set by two rules.
+    let joined = `${paragraph}:not([${this.BREAK_MARK}])`;
     if (settings.paragraphs === "spaced") {
-      rules.push(`${text} ${paragraph} { margin-block: 0 ${lines ? "var(--zel-line)" : "0.75em"} !important; text-indent: 0 !important; }`);
+      rules.push(`${text} ${paragraph} { margin-block-end: ${lines ? "var(--zel-line)" : "0.75em"} !important; text-indent: 0 !important; }`);
+      rules.push(`${text} ${joined} { margin-block-start: 0 !important; }`);
     }
     else if (settings.paragraphs === "indented") {
-      rules.push(`${text} ${paragraph} { margin-block: 0 !important; text-indent: 1.3em !important; }`);
-      // A line the book centres, or sets to the right, would be pushed off its place.
-      rules.push(`${text} ${paragraph}[${this.KEEP_ALIGN}] { text-indent: 0 !important; }`);
+      rules.push(`${text} ${paragraph} { margin-block-end: 0 !important; text-indent: 1.3em !important; }`);
+      rules.push(`${text} ${joined} { margin-block-start: 0 !important; }`);
+      // A line the book centres, or sets to the right, would be pushed off
+      // its place; and a paragraph set apart by the room above it needs no
+      // indent to be told from the one before.
+      rules.push(`${text} ${paragraph}:is([${this.KEEP_ALIGN}], [${this.BREAK_MARK}]) { text-indent: 0 !important; }`);
+      // No indent either for the paragraph that follows a heading, a rule,
+      // a quotation or a figure: nothing there needs telling apart.
       rules.push(`${text} :is(h1, h2, h3, h4, h5, h6, [role=heading], hr, blockquote, figure) + ${paragraph} { text-indent: 0 !important; }`);
+      // Nor inside an entry of a list, a cell of a table or a caption: what
+      // is written there is no running prose, and an indent would only
+      // push its first line out of line with the rest.
+      rules.push(`${text} :is(li, td, th, caption, figcaption) ${paragraph} { text-indent: 0 !important; }`);
     }
     return rules;
   }
 };
 
-// The typefaces a setting can name.
+// The typefaces a setting can name. In Zotero, fonts.js was loaded before
+// this file and its object is found by its name; under Node, for the tests,
+// it is asked for. plugin.js reaches the typefaces through here as well.
 EpubLayout.fonts = typeof EpubLayoutFonts !== "undefined" ? EpubLayoutFonts : require("./fonts.js");
 
+// Under Node, for the tests: in Zotero the object is found by its name.
 if (typeof module !== "undefined") module.exports = EpubLayout;

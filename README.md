@@ -4,7 +4,7 @@
 
 *Anciennement « EPUB Layout » : seul le nom change. L'extension se met à jour d'elle-même, et les réglages sont conservés.*
 
-Extension pour Zotero 10 qui ajoute au lecteur d'EPUB des réglages de typographie et de mise en page : police, interligne, alignement, césure, paragraphes, finitions, marges, espace entre les colonnes, largeur des lignes et couleurs de la page.
+Extension pour Zotero 10 et 11 qui ajoute au lecteur d'EPUB des réglages de typographie et de mise en page : police, interligne, alignement, césure, paragraphes, finitions, marges, espace entre les colonnes, largeur des lignes et couleurs de la page.
 
 Le lecteur de Zotero affiche les EPUB avec des marges fixes de 40 pixels, un interligne très ouvert et, sur un grand écran, des lignes très longues. Cette extension rend ces valeurs réglables dans le panneau « Aa » du lecteur, et propose onze polices choisies pour la lecture à l'écran, ainsi que six associations de couleurs pour la page et le texte. Les réglages valent pour tous les livres, ou pour un seul.
 
@@ -18,7 +18,7 @@ Elle rend aussi leurs polices aux [livres que le lecteur de Zotero affiche avec 
 
 ## Installation
 
-Il faut Zotero 10.
+Il faut Zotero 10 ou Zotero 11.
 
 1. Télécharger le fichier `.xpi` de la dernière version depuis la page [Releases](https://github.com/theochass/ZotEpub/releases) du dépôt, ou le construire : `python3 scripts/build.py` l'écrit dans `dist/`.
 2. Dans Zotero : **Outils → Extensions**, roue dentée, **Install Plugin From File…**, puis choisir le fichier.
@@ -241,11 +241,12 @@ Le préréglage « Livre » réunit ce que conseille *The Proportional Web* et q
 - Huit des onze polices n'ont pas l'espace fine insécable du français (devant « ; », « ? » ou « ! ») : elle est alors dessinée par une police de l'ordinateur, avec sa largeur d'espace fine. Source Serif 4, Merriweather et Source Sans 3 l'ont.
 - Lexend n'a pas d'italique : un passage en italique y est affiché en romain incliné.
 - La césure « Limitée » règle le nombre de lettres autour d'une coupure, pas le nombre de lignes coupées de suite : le lecteur de Zotero ne le permet pas.
-- Le repérage des paragraphes codés comme de simples blocs repose sur leur longueur : un chapitre fait uniquement de lignes très courtes n'est pas modifié. Un paragraphe `<p>` centré reçoit lui aussi le retrait.
+- Le repérage des paragraphes codés comme de simples blocs repose sur leur longueur : un chapitre fait uniquement de lignes très courtes n'est pas modifié.
+- « Espacés » et « En retrait » gardent l'espace qu'un livre met au-dessus d'un paragraphe pour le détacher du précédent (un changement de scène, une signature), mais pas celui qu'il mettrait sous le paragraphe d'avant. Un paragraphe que le livre centre ou aligne à droite ne reçoit pas le retrait, pas plus qu'un paragraphe dans une liste, une cellule de tableau ou une légende.
 - La taille égalisée s'applique à tout le texte du livre, y compris aux titres et au code qui gardent leur propre police : leur taille peut donc changer un peu. Elle est arrondie au pixel.
 - Avec ses polices, le fichier de l'extension pèse environ 3,8 Mo.
-- L'extension s'appuie sur des éléments internes du lecteur de Zotero, qu'une mise à jour de Zotero peut changer. Dans ce cas, le lecteur retrouve simplement sa mise en page d'origine.
-- Elle a été essayée avec Zotero 10.0.11 sous macOS uniquement, sur trois livres fictifs, sur un roman du domaine public et sur un livre du commerce à mise en page fixe. L'impression n'a pas été essayée, ni l'effet d'une association de couleurs sur un PDF.
+- L'extension s'appuie sur des éléments internes du lecteur de Zotero, qu'une mise à jour de Zotero peut changer. Dans ce cas, le lecteur retrouve simplement sa mise en page d'origine, en tout ou en partie, et l'extension écrit une fois dans le journal d'erreurs de Zotero ce qu'elle n'a pas trouvé.
+- Elle a été essayée avec Zotero 10.0.11 et Zotero 11.0, sous macOS uniquement, sur trois livres fictifs (les seuls relus avec Zotero 11), sur un roman du domaine public et sur un livre du commerce à mise en page fixe. L'impression n'a pas été essayée, ni l'effet d'une association de couleurs sur un PDF.
 
 ## Fonctionnement
 

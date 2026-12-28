@@ -12,13 +12,24 @@ Zotero over its remote debugging port, and Zotero is quit at the end.
     python3 tests/runtime/run.py --zotero /path/to/zotero --locale en-US --keep
 
 The books that the checks read are written by make_epub.py, next to this file.
+
+Each file of checks/ is the body of a function, run in Zotero after the
+helpers of lib.js; it gives back a list of results, one line each, which are
+printed here. The plugin is built first (scripts/build.py), which writes its
+package anew in dist/. The exit status is 1 when a check failed or could not
+run.
 """
 import argparse, glob, json, os, platform, shutil, socket, subprocess, sys, tempfile, time, uuid
 
+# The folder of this file, and the folder of the plugin, two levels up.
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+# The name the manifest gives the plugin, by which Zotero knows it.
 PLUGIN_ID = "epub-layout@local.zotero.plugins"
 
+# What the throwaway profile starts with: Zotero keeps its library in the
+# folder made for it, asks nothing at its first start, installs nothing in a
+# word processor, and lets a debugger connect without asking.
 PREFS = """
 user_pref("extensions.zotero.dataDir", %(data)s);
 user_pref("extensions.zotero.useDataDir", true);
@@ -27,6 +38,11 @@ user_pref("extensions.zotero.firstRunGuidance", false);
 user_pref("extensions.zotero.httpServer.enabled", false);
 user_pref("extensions.zotero.automaticScraperUpdates", false);
 user_pref("extensions.zotero.sync.autoSync", false);
+user_pref("extensions.zotero.streaming.enabled", false);
+user_pref("extensions.zotero.retractions.enabled", false);
+user_pref("extensions.zotero.showPostUpgradeBanner", false);
+user_pref("extensions.zotero.sync.reminder.setUp.enabled", false);
+user_pref("extensions.zotero.sync.reminder.autoSync.enabled", false);
 user_pref("extensions.zoteroMacWordIntegration.skipInstallation", true);
 user_pref("extensions.zoteroOpenOfficeIntegration.skipInstallation", true);
 user_pref("devtools.debugger.remote-enabled", true);
@@ -47,6 +63,11 @@ user_pref("network.proxy.ssl_port", 9);
 user_pref("network.proxy.no_proxies_on", "");
 """
 
+# What is sent to Zotero for each check: the body of the check inside a
+# function, with the constants it may use. It waits for Zotero to be ready,
+# refuses to run anywhere but in the throwaway profile, and writes what the
+# check gave back, or the error it threw, to a file that evaluate() reads:
+# the debugger's own answer would not carry a value of any size.
 WRAPPER = """(async () => {
   let payload;
   try {
@@ -71,18 +92,26 @@ WRAPPER = """(async () => {
 
 
 class Debugger:
-    """The few messages of Firefox's remote debugging protocol that are needed."""
+    """The few messages of Firefox's remote debugging protocol that are needed.
+
+    Zotero is built on Firefox and speaks the same protocol, on the port it
+    was started with. A message is a JSON object, sent as its length in
+    bytes, a colon, and the object.
+    """
 
     def __init__(self, port, timeout):
+        """Connect to Zotero on this computer; timeout is in seconds, for each wait."""
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
         self.buffer = b""
         self.receive()  # greeting
 
     def send(self, packet):
+        """Send one message."""
         data = json.dumps(packet).encode()
         self.sock.sendall(str(len(data)).encode() + b":" + data)
 
     def receive(self):
+        """Wait for one whole message, and give it back as a dictionary."""
         while b":" not in self.buffer:
             self.buffer += self.read()
         head, rest = self.buffer.split(b":", 1)
@@ -93,12 +122,17 @@ class Debugger:
         return json.loads(rest[:size])
 
     def read(self):
+        """The next bytes Zotero sends; an error when it has hung up."""
         chunk = self.sock.recv(65536)
         if not chunk:
             raise EOFError("Zotero closed the connection")
         return chunk
 
     def request(self, packet, wanted):
+        """Send a message, and wait for the answer that wanted() says is its own.
+
+        Zotero also sends messages nobody asked for: they are passed over.
+        """
         self.send(packet)
         while True:
             reply = self.receive()
@@ -106,9 +140,17 @@ class Debugger:
                 return reply
 
     def evaluate(self, code):
+        """Run JavaScript in Zotero's main process, with all of Zotero's rights.
+
+        Gives back the debugger's last word on it, which says whether the code
+        could be run at all; what the code gives back is read elsewhere.
+        """
+        # The way to a console goes through the main process and its target.
         process = self.request({"to": "root", "type": "getProcess", "id": 0}, lambda r: "processDescriptor" in r or "error" in r)
         target = self.request({"to": process["processDescriptor"]["actor"], "type": "getTarget"}, lambda r: "process" in r or "error" in r)
         self.send({"to": target["process"]["consoleActor"], "type": "evaluateJSAsync", "text": code})
+        # A first answer gives the number of the evaluation; the result
+        # comes later, under that number.
         result = None
         while True:
             reply = self.receive()
@@ -119,6 +161,15 @@ class Debugger:
 
 
 def evaluate(port, root, constants, body, timeout):
+    """Run the body of a function in Zotero, and give back what it returned.
+
+    port: Zotero's debugging port. root: the temporary folder. constants:
+    what WRAPPER hands to the body, each written as JavaScript. body: the
+    JavaScript itself. timeout: seconds allowed. Returns a dictionary:
+    {"ok": True, "value": …}, or {"ok": False, "error": …} when the body
+    threw, could not be run, or gave nothing in time.
+    """
+    # A file of its own for each run, which the body's wrapper writes.
     out = os.path.join(root, "out", "result-%s.json" % uuid.uuid4().hex)
     code = WRAPPER % dict(constants, body=body, out=json.dumps(out))
     reply = Debugger(port, timeout).evaluate(code)
@@ -133,12 +184,14 @@ def evaluate(port, root, constants, body, timeout):
                 os.remove(out)
                 return data
             except json.JSONDecodeError:
+                # The file is still being written: look again.
                 pass
         time.sleep(0.1)
     return {"ok": False, "error": "no result after %d s" % timeout}
 
 
 def default_zotero():
+    """Where Zotero's program usually is on this kind of computer."""
     system = platform.system()
     if system == "Darwin":
         return "/Applications/Zotero.app/Contents/MacOS/zotero"
@@ -148,6 +201,7 @@ def default_zotero():
 
 
 def remove(root):
+    """Delete the temporary folder, trying a few times while Zotero lets go of it."""
     # macOS forbids deleting the folders it creates in a home (Library, Downloads): lift that first.
     if platform.system() == "Darwin":
         subprocess.run(["chmod", "-R", "-N", root], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -160,12 +214,14 @@ def remove(root):
 
 
 def free_port():
+    """A port of this computer that nothing listens on, for Zotero's debugger."""
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return probe.getsockname()[1]
 
 
 def main():
+    """Build the plugin, start Zotero on a throwaway profile, run the checks, and tidy up."""
     parser = argparse.ArgumentParser(description="Run the plugin's checks inside a real, windowless Zotero on a throwaway profile.")
     parser.add_argument("only", nargs="*", help="run only the checks whose file name starts with one of these")
     parser.add_argument("--zotero", default=default_zotero(), help="the Zotero program (default: %(default)s)")
@@ -177,6 +233,7 @@ def main():
     with open(os.path.join(REPO, "manifest.json"), encoding="utf-8") as handle:
         version = json.load(handle)["version"]
     xpi = os.path.join(REPO, "dist", "ZotEpub-%s.xpi" % version)
+    # What is checked is the package as it would be published, built now.
     subprocess.run([sys.executable, os.path.join(REPO, "scripts", "build.py")], check=True, stdout=subprocess.DEVNULL)
     if not os.path.exists(options.zotero) and not shutil.which(options.zotero):
         sys.exit("Zotero was not found at %s: give its path with --zotero" % options.zotero)
@@ -201,6 +258,8 @@ def main():
     subprocess.run([sys.executable, os.path.join(HERE, "make_epub.py"), "--inline", inline], check=True)
 
     port = free_port()
+    # Zotero is given a home of its own, so that it finds nothing of the
+    # user's there, and is told to open no window.
     environment = dict(os.environ, HOME=os.path.join(root, "home"), CFFIXED_USER_HOME=os.path.join(root, "home"), MOZ_HEADLESS="1")
     log = open(os.path.join(root, "out", "zotero.log"), "w")
     zotero = subprocess.Popen([options.zotero, "-profile", os.path.join(root, "profile"), "-datadir", os.path.join(root, "data"),
@@ -209,6 +268,7 @@ def main():
                  "book": json.dumps(book), "fixed": json.dumps(fixed), "inline": json.dumps(inline)}
     failed = 0
     try:
+        # Wait until Zotero listens on its debugging port, a minute and a half at most.
         deadline = time.time() + 90
         while True:
             try:
@@ -226,6 +286,8 @@ def main():
         if not ready.get("ok"):
             sys.exit("Zotero could not be driven: %s" % ready.get("error"))
         print("Zotero %s, %s, %s; ZotEpub %s" % (*ready["value"], version))
+        # The checks in the order of their names, all in the same Zotero:
+        # what one leaves open or changed, the next one finds.
         for path in sorted(glob.glob(os.path.join(HERE, "checks", "*.js"))):
             name = os.path.basename(path)
             # The first check installs the plugin and opens the book: it always runs.
@@ -238,11 +300,15 @@ def main():
                 failed += 1
                 print("  FAILED TO RUN  %s\n%s" % (result.get("error"), result.get("stack", "")))
                 continue
+            # One line for each thing checked; what was found is shown only
+            # where it is not what was expected.
             for label, passed, detail in result["value"]:
                 failed += not passed
                 print("  %s  %s%s" % ("ok  " if passed else "FAIL", label, "" if passed else "\n        " + detail))
         print("\n%s" % ("All checks passed." if not failed else "%d check(s) failed." % failed))
     finally:
+        # Whatever happened: Zotero is asked to quit, and stopped if it does
+        # not; then the temporary folder goes, unless it was asked for.
         try:
             evaluate(port, root, constants, "setTimeout(() => Services.startup.quit(Services.startup.eForceQuit), 200); return true;", 10)
             zotero.wait(timeout=30)

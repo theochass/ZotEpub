@@ -56,19 +56,31 @@ let plain = await reopen();
 check("the reading resumes where Zotero itself resumes it from the same place", resumed !== "" && resumed === plain, { left, resumed, plain });
 await store({ side: 150, block: 80, gap: 100, width: 0 });
 
-// The same book in a window of its own.
-let windows = () => Zotero.Reader._readers.filter(other => other._type === "epub" && other.constructor.name === "ReaderWindow");
+// The same book in a window of its own. Zotero 10 opens a window made for one reader. Zotero 11 has
+// no such window: it opens a second main window with the book in a tab, and only for a book that
+// has no tab yet, so a second copy of the book is opened there.
+// Told by the library tabs, which came with Zotero 11 (Zotero 10 too can open a second main window).
+let secondMainWindow = typeof win.ZoteroPane.getLibraryView == "function";
+let windows = () => Zotero.Reader._readers.filter(other => other._type === "epub" && other !== reader
+  && (other.constructor.name === "ReaderWindow" || (other._window && other._window !== win)));
 // While a reader opens, Zotero empties and reloads its record of reading positions, and a position saved
 // at that moment is refused with an error of Zotero's own. So the save that follows the change of settings
 // is left to finish before another reader is opened.
 await sleep(1500);
-await Zotero.Reader.open(reader.itemID, null, { openInWindow: true, allowDuplicate: true });
+let inItsWindow = secondMainWindow ? (await bookNamed("Petit abécédaire des marées, second exemplaire", BOOK)).id : reader.itemID;
+await Zotero.Reader.open(inItsWindow, null, { openInWindow: true, allowDuplicate: true });
 await until(() => windows().some(other => viewOf(other)?.flow), 20000);
 await sleep(1000);
 let windowed = windows()[0];
 let inWindow = windowed && measure(viewOf(windowed));
-check("a book opened in a window of its own gets the margins too", !!inWindow && inWindow.styled && inWindow.side === "150px", inWindow);
-windowed?.close();
+// In two columns the margin is the one asked for. In one column, which is how the second copy of
+// the book opens in Zotero 11, it is the larger of that and the one that centres Zotero's own page
+// of 800 pixels.
+let marginWanted = !inWindow ? null : inWindow.count === "2" ? "150px" : Math.max(150, Math.ceil((inWindow.width - 800) / 2)) + "px";
+check("a book opened in a window of its own gets the margins too", !!inWindow && inWindow.styled && inWindow.side === marginWanted, [inWindow, marginWanted]);
+// A window made for one reader is closed through its reader, which then leaves Zotero's list of readers.
+if (windowed?.constructor.name === "ReaderWindow") windowed.close();
+else windowed?._window.close();
 await sleep(800);
 await store({ side: 160 });
 same("once that window is closed, the book in the tab still follows the settings", measure(view).side, "160px");
@@ -100,7 +112,7 @@ check("and takes its controls out of the open popup", !readerDocument.getElement
 check("as well as its rule for highlights", !view._iframeDocument.getElementById("annotation-overlay").shadowRoot.getElementById("epub-layout-style"));
 let afterwards = look(view, running);
 check("the text is Zotero's again: its typeface, its spacing, justified", !afterwards.font.includes("ZotEpub") && afterwards.spacing > 1.45 && afterwards.align === "justify", afterwards);
-let marks = [...view._sectionRenderers].reduce((sum, renderer) => sum + renderer.container.querySelectorAll("[data-zel-align], [data-zel-par], [data-zel-mono]").length + (renderer.container.hasAttribute("data-zel-marked") ? 1 : 0), 0);
+let marks = [...view._sectionRenderers].reduce((sum, renderer) => sum + renderer.container.querySelectorAll("[data-zel-align], [data-zel-par], [data-zel-mono], [data-zel-break]").length + (renderer.container.hasAttribute("data-zel-marked") ? 1 : 0), 0);
 same("no mark is left in the book, nor a typeface in its page or in the reader's", [marks, faces(view._iframeDocument), faces(readerDocument)], [0, [], []]);
 await addon.enable();
 await until(() => measure(view).styled && look(view, running).font.includes("Literata"), 8000);

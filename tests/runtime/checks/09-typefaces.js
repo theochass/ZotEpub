@@ -76,7 +76,6 @@ let kept = look(view, plain);
 check("the text keeps Zotero's typeface, and the other settings still hold", record("literata")?.status === "failed" && !kept.font.includes("Literata") && kept.spacing === 1.5, [record("literata"), kept]);
 same("none of its faces is left in the page", faces(page), []);
 await popupOf(reader);
-await showTab(reader, "text");
 let note = groupOf(reader).querySelector(".zel-font-note");
 check("the controls say that the typeface could not be loaded, and why", !note.hidden && note.textContent.includes("Literata") && /did not take/.test(note.title), [note.hidden, note.textContent, note.title]);
 // The reader's own page asked for it too, for the name on the button, a moment later.

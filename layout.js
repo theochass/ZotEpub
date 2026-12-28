@@ -43,6 +43,13 @@ var EpubLayout = {
   // Which of the numbers above can be 0, for "as Zotero has it".
   OPTIONAL: Object.freeze(["width", "leading"]),
 
+  // The settings that are the same for every book: how words are cut, how a
+  // typeface is sized, and the three finishing touches. They are chosen
+  // once, in Zotero's settings window, and a book that has settings of its
+  // own takes these five from the others. All the other settings are those
+  // one changes while reading, and a book can have its own of each.
+  COMMON: Object.freeze(["hyphens", "size", "headings", "figures", "rhythm"]),
+
   // What each choice can be. "book" leaves the matter to the book, and to
   // Zotero where the book says nothing. Words not cut at all is not among
   // the ways to cut them: that is a setting of Zotero's own, which plugin.js
@@ -87,6 +94,8 @@ var EpubLayout = {
   // space, lines a little closer, and the three finishing touches.
   // A preset names only the settings it changes: the others are left as
   // they were, and are not looked at to tell whether the preset is in effect.
+  // Chosen for one book alone, a preset sets what a book can have of its
+  // own, and leaves the COMMON settings to all books.
   TEXT_PRESETS: Object.freeze({
     original: Object.freeze({
       font: "", leading: 0, align: "book", hyphens: "normal", paragraphs: "book", headings: "book", figures: "book", rhythm: "book"
@@ -262,13 +271,36 @@ var EpubLayout = {
     return rooms.map(one => Number.isFinite(one.above) && Number.isFinite(one.size) && one.size > 0 && one.above - usual >= this.BREAK_ROOM * one.size);
   },
 
+  // Of some settings, those a book can have of its own: all but the COMMON
+  // ones. settings: by name, all of them or a few. Returns a new object.
+  own(settings) {
+    return Object.fromEntries(Object.entries(settings).filter(([key]) => !this.COMMON.includes(key)));
+  },
+
+  // And the others: of some settings, those that every book shares.
+  shared(settings) {
+    return Object.fromEntries(Object.entries(settings).filter(([key]) => this.COMMON.includes(key)));
+  },
+
+  // The settings in effect for a book that has settings of its own: its
+  // own, and the COMMON ones of all books.
+  // own: what the book has of its own, as own() gives it. all: the settings
+  // every book shares, as normalize() gives them. Returns every setting, in
+  // the order of normalize(). Whatever the book holds for a COMMON setting
+  // is passed over, and what it lacks is taken from the others.
+  combine(own, all) {
+    return Object.fromEntries(Object.keys(all).map(key => [key, this.COMMON.includes(key) || !(key in own) ? all[key] : own[key]]));
+  },
+
   // The name of the preset whose values these are, if any: among those for
   // the margins, or those given.
-  // Only the settings a preset names are compared; the first preset that
-  // fits is the one named. Null when none fits.
-  presetOf(settings, presets = this.PRESETS) {
+  // Only the settings a preset names are compared, less those of skip; the
+  // first preset that fits is the one named. Null when none fits. skip is
+  // for the text presets: which of them is in use is told by the settings a
+  // book can have of its own, without the COMMON ones.
+  presetOf(settings, presets = this.PRESETS, skip = []) {
     for (let [name, preset] of Object.entries(presets)) {
-      if (Object.keys(preset).every(key => settings[key] === preset[key])) return name;
+      if (Object.keys(preset).every(key => skip.includes(key) || settings[key] === preset[key])) return name;
     }
     return null;
   },

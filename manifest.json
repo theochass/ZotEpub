@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "ZotEpub",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Typefaces, line spacing, alignment, hyphenation, margins and colours for EPUBs in Zotero's reader.",
   "icons": {
     "48": "icons/icon-48.png",

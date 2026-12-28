@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 // Brings the layout settings to Zotero's reader: their style rules go into
 // the page of each open EPUB, and their controls into the reader's own
-// appearance popup.
+// appearance popup, for the settings one changes while reading, and into a
+// page of Zotero's settings window, for those chosen once (pane.xhtml).
 //
 // This is the only file that touches Zotero. One object of this class runs
 // at a time, made by bootstrap.js, which hands it what the other files
@@ -24,8 +25,9 @@
 // own code must first be made the page's (exportFunction, cloneInto), or
 // the page could not use it.
 //
-// What depends on Zotero. That toolbar event is the one thing Zotero offers
-// plugins here. Everything else is reached by names the reader has for its
+// What depends on Zotero. That toolbar event, and the means to add a page to
+// the settings window, are what Zotero offers plugins here. Everything else
+// is reached by names the reader has for its
 // own use, which a version of Zotero may change without a word: the fields
 // that start with an underscore, the classes and ids of its pages, a few of
 // its preferences. Each is pointed out where it is used, with what becomes
@@ -41,9 +43,14 @@ var EpubLayoutPlugin = class {
   static REPAIR = "repair";
   // Where the books that have settings of their own are kept.
   static BOOKS = "books";
-  // The sets of controls, in the order of their tabs. The one last shown is
-  // stored under "tab".
-  static TABS = ["text", "margins", "colours"];
+  // Whether the sliders of the margins are shown in the popup, under their
+  // presets.
+  static CUSTOM = "customMargins";
+  // The plugin's page of Zotero's settings window: its markup, and the few
+  // lines that Zotero runs beside it, which hand the page to pane().
+  static PANE = { src: "pane.xhtml", script: "pane.js" };
+  // The name of the plugin, as the popup and Zotero's settings show it.
+  static NAME = "ZotEpub";
   // Zotero's own settings for the theme its reader uses, by day and by night.
   // Each holds the name of a theme. Under other names, a pair of colours
   // chosen here would be written where Zotero does not look, and no swatch
@@ -83,63 +90,48 @@ var EpubLayoutPlugin = class {
   static FONT_SIGNATURES = [0x774F4632, 0x774F4646, 0x00010000, 0x4F54544F, 0x74727565];
 
   // The look of the controls, in the reader's own colours.
-  // The variables (--fill-…, --material-…, --color-accent, --accent-orange,
-  // --width-focus-border, --color-focus-search) are those of Zotero's
-  // reader; where the look would suffer much without one, a plain value
-  // stands behind it. The last rules reach into the reader's own popup, by
-  // names the reader has for itself: .appearance-popup,
+  // The variables (--fill-…, --material-…, --color-accent, --accent-blue,
+  // --accent-orange, --width-focus-border, --color-focus-search) are those
+  // of Zotero's reader; where the look would suffer much without one, a
+  // plain value stands behind it. The controls are laid out on a grid of
+  // two columns: the names of the lines on the left, in a column as wide as
+  // the longest of them, and what they name on the right. The first and the
+  // last rules reach into the reader's own popup, by names the reader has
+  // for itself: .group, the part of the popup that ours is, with the line
+  // the reader draws above each (::before); .appearance-popup,
   // .reflowable-appearance, .row, #line-height and #use-original-font.
   // Without them the controls work all the same: Zotero's two settings are
   // no longer dimmed, and a tall popup no longer scrolls.
   static UI_CSS = `
+#epub-layout-group { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 12px 10px; }
+#epub-layout-group::before { grid-column: 1 / -1; }
 #epub-layout-group .hidden { visibility: hidden; }
 #epub-layout-group [hidden] { display: none !important; }
-#epub-layout-group .zel-notice { margin: 0; color: var(--fill-secondary); font-size: 12px; line-height: 1.4; }
-#epub-layout-group .zel-toggles { gap: 4px; padding: 0; background: none; box-shadow: none; }
-#epub-layout-group .zel-toggles button { background: var(--fill-quinary); border-color: transparent; }
-#epub-layout-group .zel-swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-#epub-layout-group .zel-swatch { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; height: 50px; padding: 4px;
-  border: 1px solid rgba(128, 128, 128, .35); border-radius: 6px; box-shadow: none; font: inherit; }
-#epub-layout-group .zel-swatch .sample { font-family: Georgia, serif; font-size: 17px; line-height: 1; }
-#epub-layout-group .zel-swatch .name { max-width: 100%; font-size: 10.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#epub-layout-group .zel-swatch.active { outline: 2px solid var(--color-accent, #4072e5); outline-offset: 1px; }
-#epub-layout-group .zel-swatch:focus-visible { box-shadow: 0 0 0 var(--width-focus-border) var(--color-focus-search); }
-#epub-layout-group .zel-hint { margin: 0; color: var(--fill-secondary); font-size: 11px; line-height: 1.35; }
-#epub-layout-group .zel-panel { display: flex; flex-direction: column; gap: 12px; }
-#epub-layout-group .zel-panel[hidden] { display: none; }
-#epub-layout-group .zel-rows { display: flex; flex-direction: column; gap: 12px; }
-#epub-layout-group .zel-row { display: grid; grid-template-columns: 1fr minmax(5.2em, max-content); align-items: center; gap: 4px 8px; }
-#epub-layout-group .zel-row label { grid-column: span 2; }
-#epub-layout-group .zel-row.resettable { grid-template-columns: 1fr minmax(3.2em, max-content) max-content; }
-#epub-layout-group .zel-row.resettable label { grid-column: span 3; }
-#epub-layout-group .zel-row .zel-reset { width: 20px; height: 20px; padding: 0; }
-#epub-layout-group .zel-row input[type=range] { width: 100%; margin: 0; }
-#epub-layout-group .zel-row input[type=range]:focus-visible { box-shadow: 0 0 0 var(--width-focus-border) var(--color-focus-search); }
-#epub-layout-group .zel-row .value { text-align: end; font-variant-numeric: tabular-nums; -moz-user-select: none; user-select: none; }
-#epub-layout-group .zel-row.off label, #epub-layout-group .zel-row.off .value { color: var(--fill-tertiary); }
-#epub-layout-group .zel-pick { display: flex; flex-direction: column; gap: 4px; }
-#epub-layout-group .zel-choice { display: flex; height: 22px; padding: 1px; border-radius: 6px; background: var(--fill-quinary);
+#epub-layout-group .zel-body { display: contents; }
+/* A line: its name in the first column, what it names in the second, and under them whatever is as wide as both. */
+#epub-layout-group .zel-line { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 6px; }
+#epub-layout-group .zel-line > label { min-width: 0; }
+#epub-layout-group .zel-title { font-weight: 600; }
+#epub-layout-group .zel-notice { grid-column: 1 / -1; margin: 0; color: var(--fill-secondary); font-size: 12px; line-height: 1.4; }
+/* A row of buttons of which one is in use, as the reader's own. Each is as wide as the others where its words allow. */
+#epub-layout-group .zel-choice { display: flex; min-width: 0; height: 22px; padding: 1px; border-radius: 6px; background: var(--fill-quinary);
   box-shadow: 0 0 2px 0 rgba(0, 0, 0, .05) inset, 0 0 4px 0 rgba(0, 0, 0, .05) inset; }
-#epub-layout-group .zel-choice button { flex: 1; min-width: 0; height: 20px; padding: 0 4px; border: .5px solid transparent; border-radius: 6px;
-  background: unset; box-shadow: none; color: var(--fill-primary); font: inherit; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#epub-layout-group .zel-choice button { flex: 1 1 0; min-width: max-content; height: 20px; padding: 0 5px; border: .5px solid transparent; border-radius: 6px;
+  background: unset; box-shadow: none; color: var(--fill-primary); font: inherit; text-align: center; white-space: nowrap; }
 #epub-layout-group .zel-choice button.active { background: var(--material-button, #fff); border-color: var(--fill-senary, rgba(0, 0, 0, .02));
   box-shadow: 0 .5px 2.5px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(0, 0, 0, .05); }
 #epub-layout-group .zel-choice button:focus-visible { box-shadow: 0 0 0 var(--width-focus-border) var(--color-focus-search); }
-#epub-layout-group .zel-tabs button { font-weight: 600; }
-#epub-layout-group .zel-font-button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 28px; padding: 0 8px;
+/* The typeface: its button, and under the line what the button opens. */
+#epub-layout-group .zel-font-button { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; height: 24px; padding: 0 7px;
   border: var(--material-border-quarternary, .5px solid rgba(0, 0, 0, .1)); border-radius: 6px; background: var(--material-button, #fff); box-shadow: none;
   color: var(--fill-primary); font: inherit; text-align: start; }
 #epub-layout-group .zel-font-button:focus-visible { box-shadow: 0 0 0 var(--width-focus-border) var(--color-focus-search); }
-#epub-layout-group .zel-font-button .name { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#epub-layout-group .zel-font-button .mark { flex: none; color: var(--fill-secondary); font-size: 10px; transition: transform .1s; }
+#epub-layout-group .zel-font-button .name { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#epub-layout-group .zel-font-button .mark { flex: none; color: var(--fill-secondary); font-size: 9px; transition: transform .1s; }
 #epub-layout-group .zel-font-button[aria-expanded=true] .mark { transform: rotate(180deg); }
-#epub-layout-group .zel-font-note { margin: 0; color: var(--accent-orange, #c4601d); font-size: 11px; line-height: 1.35; }
+#epub-layout-group .zel-font-note { grid-column: 1 / -1; margin: 0; color: var(--accent-orange, #c4601d); font-size: 11px; line-height: 1.35; }
 #epub-layout-group .zel-font-note.info { color: var(--fill-secondary); }
-#epub-layout-group .zel-font-note[hidden] { display: none; }
-#epub-layout-group .zel-pick.off label, #epub-layout-group .zel-pick.off .zel-choice { opacity: .45; }
-#epub-layout-group .zel-pick[hidden] { display: none; }
-#epub-layout-group .zel-font-panel { display: flex; flex-direction: column; gap: 4px; }
-#epub-layout-group .zel-font-panel[hidden] { display: none; }
+#epub-layout-group .zel-font-panel { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
 #epub-layout-group .zel-font-list { display: flex; flex-direction: column; max-height: 264px; padding: 2px; overflow-y: auto; border-radius: 6px; background: var(--fill-quinary); }
 #epub-layout-group .zel-font-heading { flex: none; padding: 6px 8px 2px; color: var(--fill-secondary); font-size: 11px; }
 #epub-layout-group .zel-font-option { flex: none; height: 26px; padding: 0 8px; border: 0; border-radius: 4px; background: none; box-shadow: none;
@@ -148,6 +140,36 @@ var EpubLayoutPlugin = class {
 #epub-layout-group .zel-font-option:hover { background: var(--fill-quinary); }
 #epub-layout-group .zel-font-option[aria-selected=true] { background: var(--color-accent, #4072e5); color: #fff; }
 #epub-layout-group .zel-font-option:focus-visible { box-shadow: 0 0 0 var(--width-focus-border) var(--color-focus-search) inset; }
+/* The sliders: the one of the line spacing on its line, those of the margins each under its name. */
+#epub-layout-group .zel-row input[type=range] { width: 100%; min-width: 0; margin: 0; }
+#epub-layout-group .zel-row input[type=range]:focus-visible { box-shadow: 0 0 0 var(--width-focus-border) var(--color-focus-search); }
+#epub-layout-group .zel-row .value { text-align: end; font-variant-numeric: tabular-nums; -moz-user-select: none; user-select: none; }
+#epub-layout-group .zel-row.off label, #epub-layout-group .zel-row.off .value { color: var(--fill-tertiary); }
+#epub-layout-group .zel-slide { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#epub-layout-group .zel-slide input[type=range] { flex: 1; }
+#epub-layout-group .zel-slide .value { flex: none; min-width: 3.3em; }
+#epub-layout-group .zel-slide .zel-reset { flex: none; width: 20px; height: 20px; padding: 0; }
+/* What is put away under the presets of the margins, and the small button that shows it. Each slider has its name above it, and beside it
+   room for its value: the same room for the four, as wide as the longest value, so that the sliders end one under the other. */
+#epub-layout-group .zel-more { grid-column: 2; justify-self: start; display: flex; align-items: center; gap: 4px; height: 16px; padding: 0 3px; border-radius: 4px;
+  color: var(--fill-secondary); font-size: 12px; }
+#epub-layout-group .zel-more:focus-visible { box-shadow: 0 0 0 var(--width-focus-border) var(--color-focus-search); }
+#epub-layout-group .zel-more .mark { font-size: 8px; transform: rotate(-90deg); transition: transform .1s; }
+[dir=rtl] #epub-layout-group .zel-more .mark { transform: rotate(90deg); }
+#epub-layout-group .zel-more[aria-expanded=true] .mark { transform: none; }
+#epub-layout-group .zel-rows { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; padding: 9px 10px 10px; border-radius: 6px; background: var(--fill-quinary); }
+#epub-layout-group .zel-rows .zel-row { display: grid; grid-template-columns: 1fr 6em; align-items: center; gap: 4px 8px; }
+#epub-layout-group .zel-rows .zel-row label { grid-column: span 2; }
+/* The pairs of colours, each a small sample of itself. */
+#epub-layout-group .zel-swatches { display: flex; gap: 6px; min-width: 0; }
+#epub-layout-group .zel-swatch { flex: 1 1 0; min-width: 0; height: 22px; border: 1px solid rgba(128, 128, 128, .35); border-radius: 5px;
+  font-family: Georgia, serif; font-size: 12px; line-height: 1; text-align: center; }
+#epub-layout-group .zel-swatch.active { outline: 2px solid var(--color-accent, #4072e5); outline-offset: 1px; }
+#epub-layout-group .zel-swatch:focus-visible { box-shadow: 0 0 0 var(--width-focus-border) var(--color-focus-search); }
+/* The way to Zotero's settings window, at the foot. */
+#epub-layout-group .zel-link { grid-column: 1 / -1; justify-self: end; padding: 0 3px; border-radius: 4px; color: var(--accent-blue, var(--color-accent, #4072e5)); font-size: 12px; }
+#epub-layout-group .zel-link:hover { text-decoration: underline; }
+#epub-layout-group .zel-link:focus-visible { box-shadow: 0 0 0 var(--width-focus-border) var(--color-focus-search); }
 /* A setting of Zotero's that one of these replaces is dimmed while it has no effect. */
 .appearance-popup:has(#epub-layout-group[data-leading]) .reflowable-appearance .row:has(#line-height),
 .appearance-popup:has(#epub-layout-group[data-font]) .reflowable-appearance > :has(#use-original-font) { opacity: .4; }
@@ -189,7 +211,9 @@ var EpubLayoutPlugin = class {
     this.settings = layout.normalize(layout.ORIGINAL);   // what every book shares
     this.books = new Map();    // a book -> the settings it has of its own
     this.composed = new Map(); // settings -> the rules they make, once made
-    this.tab = this.constructor.TABS[0];   // the set of controls shown
+    this.custom = false;       // whether the sliders of the margins are shown
+    this.paneID = null;        // Zotero's name for the plugin's page of its settings
+    this.panes = new Set();    // the settings pages that are open, each by its outermost element
     this.unsaved = null;       // the reader whose slider gave values not yet stored
     this.pairing = null;       // the pair of colours being put to use, while it is
     this.said = new Set();     // what was said once in the log, for every reader
@@ -222,8 +246,7 @@ var EpubLayoutPlugin = class {
     this.read();
     // Anything but a plain "false" leaves the repair on.
     this.mending = Zotero.Prefs.get(this.constructor.PREF + this.constructor.REPAIR) !== false;
-    let tab = Zotero.Prefs.get(this.constructor.PREF + "tab");
-    if (this.constructor.TABS.includes(tab)) this.tab = tab;
+    this.custom = Zotero.Prefs.get(this.constructor.PREF + this.constructor.CUSTOM) === true;
     // The toolbar of a reader is drawn when it opens, and again each time
     // its state changes: the sign that there is something to look at.
     // The event carries the reader. Given the plugin's name, Zotero drops
@@ -243,12 +266,21 @@ var EpubLayoutPlugin = class {
     for (let name of Object.values(this.constructor.THEMES)) {
       this.prefObservers.push(Zotero.Prefs.registerObserver(name, () => this.running && this.applyAll()));
     }
-    // The repair switched on or off in the configuration editor: the books
-    // that are open get their typefaces, or lose them, at once.
+    // The repair switched on or off, in Zotero's settings or in the
+    // configuration editor: the books that are open get their typefaces, or
+    // lose them, at once.
     this.prefObservers.push(Zotero.Prefs.registerObserver(this.constructor.PREF + this.constructor.REPAIR, () => {
       this.mending = Zotero.Prefs.get(this.constructor.PREF + this.constructor.REPAIR) !== false;
       if (this.running) this.applyAll();
     }));
+    // The sliders of the margins shown or put away elsewhere than here.
+    this.prefObservers.push(Zotero.Prefs.registerObserver(this.constructor.PREF + this.constructor.CUSTOM, () => {
+      let custom = Zotero.Prefs.get(this.constructor.PREF + this.constructor.CUSTOM) === true;
+      if (custom === this.custom) return;
+      this.custom = custom;
+      if (this.running) this.applyAll();
+    }));
+    this.register();
     // The readers open already, when the plugin is installed or switched on
     // while Zotero runs. _readers is a list Zotero keeps for itself: without
     // it, such a reader is only seen when its toolbar is next drawn.
@@ -266,6 +298,10 @@ var EpubLayoutPlugin = class {
     Zotero.Reader.unregisterEventListener?.("renderToolbar", this.onToolbar);
     for (let symbol of this.prefObservers || []) Zotero.Prefs.unregisterObserver(symbol);
     this.prefObservers = [];
+    // The page of Zotero's settings is taken away by Zotero itself; those
+    // that are open are no longer kept up to date.
+    this.panes.clear();
+    this.paneID = null;
     // Leave every open book as Zotero lays it out: with the plugin no longer
     // running, a page is given no rules.
     for (let state of this.states.values()) {
@@ -299,11 +335,21 @@ var EpubLayoutPlugin = class {
   // and those that books have of their own into this.books. Whatever cannot
   // be trusted becomes Zotero's own value.
   read() {
-    let { Zotero, layout } = this;
+    let { Zotero } = this;
     let raw = {};
     for (let key of this.constructor.KEYS) raw[key] = Zotero.Prefs.get(this.constructor.PREF + key);
-    this.settings = layout.normalize(raw);
-    this.books = this.bookStore.parse(Zotero.Prefs.get(this.constructor.PREF + this.constructor.BOOKS), entry => layout.normalize(entry));
+    this.settings = this.layout.normalize(raw);
+    this.books = this.kept(Zotero.Prefs.get(this.constructor.PREF + this.constructor.BOOKS));
+  }
+
+  // The books that a stored line holds, each with the settings a book can
+  // have of its own, made trustworthy.
+  // text: the line, as books.js writes it. A line written by an earlier
+  // version holds every setting for each book: those that are now the same
+  // for all books (COMMON in layout.js) are left out, and count for nothing.
+  kept(text) {
+    let { layout } = this;
+    return this.bookStore.parse(text, entry => layout.own(layout.normalize(entry)));
   }
 
   // The rules that settings make: with the typeface chosen, and without it
@@ -354,13 +400,16 @@ var EpubLayoutPlugin = class {
 
   // Store the settings that books have of their own, as one line of text
   // (see books.js); nothing at all when no book has any.
+  // Written only when what is stored reads otherwise. A line of an earlier
+  // version, which held more for each book, reads the same: it is left as
+  // it is until a book's own settings really change.
   saveBooks() {
     let { Zotero } = this;
     let name = this.constructor.PREF + this.constructor.BOOKS;
-    let text = this.books.size ? this.bookStore.serialize(this.books) : "";
-    this.storing(() => {
-      if (Zotero.Prefs.get(name) !== text) Zotero.Prefs.set(name, text);
-    });
+    let line = books => books.size ? this.bookStore.serialize(books) : "";
+    let text = line(this.books);
+    if (line(this.kept(Zotero.Prefs.get(name))) === text) return;
+    this.storing(() => Zotero.Prefs.set(name, text));
   }
 
   // ---- A book's own settings ----
@@ -380,15 +429,19 @@ var EpubLayoutPlugin = class {
 
   // The settings a reader's book has of its own, while they are in use.
   // state: what is kept about a reader, or nothing. Returns the book's
-  // entry, { settings, on, at }, or null.
+  // entry, { settings, on, at }, or null. Its settings are those a book can
+  // have of its own, and no others: see settingsOf() for those in effect.
   own(state) {
     let entry = state?.book ? this.books.get(state.book) : null;
     return entry?.on ? entry : null;
   }
 
-  // The settings in effect in a reader: its book's own, or those every book shares.
+  // The settings in effect in a reader: those every book shares, or, for a
+  // book that has settings of its own, those, with the few that are the
+  // same for every book (COMMON in layout.js) taken from the others.
   settingsOf(state) {
-    return this.own(state)?.settings || this.settings;
+    let own = this.own(state);
+    return own ? this.layout.combine(own.settings, this.settings) : this.settings;
   }
 
   // Whether the controls of a reader change this book alone, or all books.
@@ -405,30 +458,37 @@ var EpubLayoutPlugin = class {
     if (!state?.book || this.scope(state) === scope) return;
     let entry = this.books.get(state.book);
     if (scope === "book") {
-      this.books.set(state.book, { settings: entry ? entry.settings : { ...this.settings }, on: true, at: Date.now() });
+      this.books.set(state.book, { settings: entry ? entry.settings : this.layout.own(this.settings), on: true, at: Date.now() });
     }
     else if (entry) this.books.set(state.book, { ...entry, on: false });
     this.saveBooks();
     this.applyAll();
   }
 
-  // New values, shown at once: in every open book, or, from the controls of
-  // a book that has settings of its own, in that book. Kept only when asked.
+  // New values, shown at once, and kept only when asked. A setting that is
+  // the same for every book (COMMON in layout.js) is changed for all of
+  // them, wherever it comes from. Any other is changed for all books too,
+  // unless it comes from the controls of a book that has settings of its
+  // own: then it is changed for that book alone.
   // changes: some settings, by name. state: the reader whose controls gave
   // them, if any. save: false while a slider is still being dragged, so
   // that nothing is stored until it is let go.
   set(changes, { save = true, state = null } = {}) {
+    let { layout } = this;
     let own = this.own(state);
-    let current = own ? own.settings : this.settings;
-    let next = this.layout.normalize({ ...current, ...changes });
-    let changed = JSON.stringify(next) !== JSON.stringify(current);
-    // A book's settings are dated when they change: the date decides which
-    // books are let go once there are too many.
-    if (own) this.books.set(state.book, { settings: next, on: true, at: changed ? Date.now() : own.at });
-    else this.settings = next;
+    let seen = () => JSON.stringify([this.settings, this.own(state)?.settings]);
+    let before = seen();
+    this.settings = layout.normalize({ ...this.settings, ...(own ? layout.shared(changes) : changes) });
+    if (own) {
+      let next = layout.own(layout.normalize({ ...own.settings, ...changes }));
+      // A book's settings are dated when they change: the date decides which
+      // books are let go once there are too many.
+      let moved = JSON.stringify(next) !== JSON.stringify(own.settings);
+      this.books.set(state.book, { settings: next, on: true, at: moved ? Date.now() : own.at });
+    }
     // Choosing a typeface, even the same again, gives one that failed another chance.
     let revived = "font" in changes && this.revive();
-    if (changed || revived) this.applyAll();
+    if (seen() !== before || revived) this.applyAll();
     // A slider that is still held: its reader is remembered, so that the
     // value is stored all the same should the slider never be let go, as
     // when its popup or its reader goes first. See keep().
@@ -436,9 +496,12 @@ var EpubLayoutPlugin = class {
       this.unsaved = state || true;
       return;
     }
+    // Either way, only what differs from what is stored is written.
     if (this.unsaved) this.keep();
-    else if (own) this.saveBooks();
-    else this.save();
+    else {
+      this.save();
+      if (own) this.saveBooks();
+    }
   }
 
   // Store whatever a slider left unstored: the settings every book shares
@@ -462,56 +525,64 @@ var EpubLayoutPlugin = class {
     if (seen() !== before) this.applyAll();
   }
 
-  // How words are cut at the end of a line: not at all, as Zotero does, or
-  // more sparingly. The first is Zotero's own setting, for every book; the
+  // How words are cut at the end of a line, in every book: not at all, as
+  // Zotero does, or more sparingly. The first is Zotero's own setting; the
   // last is ours.
-  // Returns "none", "normal" or "limited", for a reader or for all books.
-  hyphenation(state = null) {
+  // Returns "none", "normal" or "limited".
+  hyphenation() {
     if (this.Zotero.Prefs.get(this.constructor.HYPHENATE) === false) return "none";
-    return this.settingsOf(state).hyphens;
+    return this.settings.hyphens;
   }
 
-  // Choose how words are cut. "none" switches off Zotero's own setting:
-  // that holds for every book, also from the controls of a book that has
-  // settings of its own, and stays when the plugin is gone. The two others
+  // Choose how words are cut, in every book. "none" switches off Zotero's
+  // own setting, which stays so when the plugin is gone. The two others
   // switch it on, and are kept among the plugin's settings.
-  setHyphenation(value, state = null) {
+  setHyphenation(value) {
     let { Zotero } = this;
     let allowed = value !== "none";
     if (Zotero.Prefs.get(this.constructor.HYPHENATE) !== allowed) Zotero.Prefs.set(this.constructor.HYPHENATE, allowed);
-    if (allowed) this.set({ hyphens: value }, { state });
+    if (allowed) this.set({ hyphens: value });
     else this.applyAll();
   }
 
-  // The name of the text preset in effect, if any; null otherwise.
+  // The name of the text preset in effect in a reader, if any; null
+  // otherwise. It is told by what the popup shows: the settings a book can
+  // have of its own, without those that are the same for every book.
   textPreset(state = null) {
-    // What was chosen for cutting words counts only while words are cut.
-    let effective = { ...this.settingsOf(state), hyphens: this.hyphenation(state) === "limited" ? "limited" : "normal" };
-    return this.layout.presetOf(effective, this.layout.TEXT_PRESETS);
+    return this.layout.presetOf(this.settingsOf(state), this.layout.TEXT_PRESETS, this.layout.COMMON);
   }
 
   // Put a text preset to use, by the name it has in layout.TEXT_PRESETS.
+  // For all books, it sets everything it names. From the controls of a book
+  // that has settings of its own, it sets those only, and leaves alone what
+  // every book shares: the cutting of words and the finishing touches.
   setTextPreset(name, state = null) {
     let preset = this.layout.TEXT_PRESETS[name];
     if (!preset) return;
+    if (this.own(state)) {
+      this.set(this.layout.own(preset), { state });
+      return;
+    }
     // A preset that asks for fewer cut words needs words to be cut at all.
-    if (preset.hyphens === "limited") this.setHyphenation("limited", state);
+    if (preset.hyphens === "limited") this.setHyphenation("limited");
     this.set(preset, { state });
   }
 
-  // Show another set of controls, in the popup of every reader, and
-  // remember which for the next time.
-  showTab(name) {
-    if (!this.constructor.TABS.includes(name) || name === this.tab) return;
-    this.tab = name;
-    this.Zotero.Prefs.set(this.constructor.PREF + "tab", name);
+  // Show the sliders of the margins under their presets, or put them away:
+  // in the popup of every reader, and remembered for the next time.
+  showCustom(on) {
+    if (!!on === this.custom) return;
+    this.custom = !!on;
+    this.Zotero.Prefs.set(this.constructor.PREF + this.constructor.CUSTOM, this.custom);
     this.applyAll();
   }
 
   // Bring every reader up to date, after a change that may concern them
   // all. A reader that has gone is forgotten on the way; one that is not
-  // ready is watched until it is.
+  // ready is watched until it is. The pages of Zotero's settings that are
+  // open show the same settings, and follow too.
   applyAll() {
+    this.showPanes();
     for (let [win, state] of [...this.states]) {
       if (this.closed(state)) {
         this.forget(state);
@@ -1816,7 +1887,7 @@ var EpubLayoutPlugin = class {
   // The popup is the reader's own, found by the class it gives it; it is
   // made anew each time it opens, and so are the controls. Under another
   // class the popup would not be found: the settings would still hold, and
-  // could only be changed in Zotero's configuration editor.
+  // those of the popup could only be changed in Zotero's configuration editor.
   popup(state) {
     let doc = state.doc;
     let popup = doc.querySelector(".appearance-popup");
@@ -1851,8 +1922,9 @@ var EpubLayoutPlugin = class {
     this.refresh(state, group);
   }
 
-  // Make the controls: a notice, the choice between all books and this
-  // one, the three tabs and a panel for each. Returns the element that
+  // Make the controls: the name of the plugin with the choice between all
+  // books and this one, a notice, a line for each setting that is changed
+  // while reading, and the way to the others. Returns the element that
   // holds them all, not yet in the page.
   // state: the reader they are for. popup: the reader's popup, looked at
   // for what to imitate. Nothing here shows a value: refresh() does. Every
@@ -1862,7 +1934,7 @@ var EpubLayoutPlugin = class {
   build(state, popup) {
     let doc = state.doc;
     let text = this.text;
-    let { LIMITS, OPTIONAL, PRESETS, TEXT_PRESETS, ALIGNS, PARAGRAPHS, SIZES, FINISH } = this.layout;
+    let { LIMITS, OPTIONAL, PRESETS, TEXT_PRESETS, ALIGNS, PARAGRAPHS } = this.layout;
     // An element, with its class and its words if any.
     let make = (name, className, content) => {
       let node = doc.createElement(name);
@@ -1870,27 +1942,40 @@ var EpubLayoutPlugin = class {
       if (content !== undefined) node.textContent = content;
       return node;
     };
-    // The reader moves the focus itself among its controls: take the marks it uses.
-    // They are copied from one of its own sliders, whatever they are at
-    // the time. In a popup that has no slider, or should the reader mark
+    // The reader moves the focus itself among its controls. The Tab key
+    // goes from one stop to the next: a stop is what carries the reader's
+    // mark, data-tabstop. The arrow keys go through what a stop holds: the
+    // elements of it that carry a tabindex. Both are copied from one of the
+    // reader's own sliders, whatever they are at the time, and both or
+    // neither: in a popup that has no slider, or should the reader mark
     // its controls otherwise, ours are reached with the Tab key alone.
     let model = popup.querySelector("input[type=range]");
-    let focusable = node => {
-      for (let name of ["tabindex", "data-tabstop"]) {
-        if (model?.hasAttribute(name)) node.setAttribute(name, model.getAttribute(name));
-      }
+    let marks = model?.hasAttribute("data-tabstop") && model.hasAttribute("tabindex")
+      ? { stop: model.getAttribute("data-tabstop"), item: model.getAttribute("tabindex") } : null;
+    // A stop of the Tab key. The reader's mark is kept beside it, and given
+    // by refresh() for as long as the stop can be reached: the reader goes
+    // to whatever carries its mark, shown or not.
+    let stop = node => {
+      if (marks) node.dataset.zelStop = marks.stop;
       return node;
     };
-    // A row of buttons of which one is in use, or, for the finishing
-    // touches, any number. entries: each a value and the words for it.
-    // tips: more words for some values, shown when a button is pointed at.
+    // What the focus can be on: a stop by itself, or one of those it holds.
+    let item = node => {
+      if (marks) node.setAttribute("tabindex", marks.item);
+      return node;
+    };
+    // A control that is a stop by itself.
+    let focusable = node => stop(item(node));
+    // A row of buttons of which one is in use: one stop, as the reader's
+    // own rows are. entries: each a value and the words for it. tips: more
+    // words for some values, shown when a button is pointed at.
     let buttons = (setting, label, entries, tips = {}) => {
-      let row = make("div", "zel-choice");
+      let row = stop(make("div", "zel-choice"));
       row.dataset.setting = setting;
       row.setAttribute("role", "group");
       row.setAttribute("aria-label", label);
       for (let [value, name] of entries) {
-        let button = focusable(make("button", "", name));
+        let button = item(make("button", "", name));
         button.type = "button";
         button.dataset.value = value;
         if (tips[value]) button.title = tips[value];
@@ -1898,18 +1983,19 @@ var EpubLayoutPlugin = class {
       }
       return row;
     };
-    // Such a row under its name.
-    let choice = (label, setting, entries, tips) => {
-      let pick = make("div", "zel-pick");
-      pick.append(make("label", "", label), buttons(setting, label, entries, tips));
-      return pick;
+    // A line of the controls: a name on the left, and beside it what it names.
+    let line = (label, ...named) => {
+      let row = make("div", "zel-line");
+      row.append(make("label", "", label), ...named);
+      return row;
     };
-    // A slider for one of the numbers of layout.js, between its limits,
-    // with its name above and room beside it for its value.
+    // Such a line for a row of buttons.
+    let choice = (label, setting, entries, tips) => line(label, buttons(setting, label, entries, tips));
+    // A slider for one of the numbers of layout.js, between its limits:
+    // its name, the slider, and room for its value, to be put in a row
+    // that carries the name of the setting.
     let slider = (key, tip) => {
       let [least, most, step] = LIMITS[key];
-      let row = make("div", "zel-row");
-      row.dataset.setting = key;
       let input = focusable(make("input"));
       input.type = "range";
       input.id = "epub-layout-" + key;
@@ -1920,126 +2006,145 @@ var EpubLayoutPlugin = class {
       let label = make("label", "", text[key]);
       label.htmlFor = input.id;
       if (tip) label.title = tip;
-      row.append(label, input, make("span", "value"));
-      return row;
+      return { label, input, value: make("span", "value") };
+    };
+    // A small mark that turns to say open or closed. It is a drawing, not
+    // a word to be read out.
+    let turning = () => {
+      let mark = make("span", "mark", "▼");
+      mark.setAttribute("aria-hidden", "true");
+      return mark;
     };
 
     // "group" is the class the reader gives each part of its popup: ours
     // takes it, to be set apart from the others as they are from one another.
     let group = make("div", "group");
     group.id = this.constructor.GROUP_ID;
+    // The name of the plugin, and whether what follows is for this book alone.
+    let scope = buttons("scope", text.scope, ["all", "book"].map(name => [name, text.scopes[name]]), text.scopeTips);
+    scope.classList.add("zel-scope");
+    let head = make("div", "zel-line zel-head");
+    head.append(make("span", "zel-title", this.constructor.NAME), scope);
+    group.append(head);
     // Said in place of the controls, for a book they cannot change.
     let notice = make("p", "zel-notice");
     notice.setAttribute("role", "note");
     notice.hidden = true;
     group.append(notice);
-    // Whether what follows is for this book alone.
-    let scope = choice(text.scope, "scope", ["all", "book"].map(name => [name, text.scopes[name]]), text.scopeTips);
-    scope.classList.add("zel-scope");
-    group.append(scope);
-    let tabs = buttons("tab", text.tabsLabel, this.constructor.TABS.map(name => [name, text.tabs[name]]));
-    tabs.classList.add("zel-tabs");
-    group.append(tabs);
+    // The lines, which that notice takes the place of.
+    let body = make("div", "zel-body");
+    group.append(body);
 
     // ---- The text ----
-    let words = make("div", "zel-panel");
-    words.dataset.panel = "text";
-    words.append(choice(text.presetsLabel, "textPreset", Object.keys(TEXT_PRESETS).map(name => [name, text.textPresets[name]]), text.textPresetTips));
+    body.append(choice(text.preset, "textPreset", Object.keys(TEXT_PRESETS).map(name => [name, text.textPresets[name]]), text.textPresetTips));
 
     // The typeface: a button with the name of the one in use, which opens,
-    // in the popup itself, a search field above a list of names.
-    let fontPick = make("div", "zel-pick zel-font");
+    // under its line, a search field above a list of names.
     let fontButton = focusable(make("button", "zel-font-button"));
     fontButton.type = "button";
     fontButton.id = "epub-layout-font";
     fontButton.setAttribute("aria-expanded", "false");
     fontButton.setAttribute("aria-controls", "epub-layout-fonts");
-    fontButton.append(make("span", "name"), make("span", "mark", "▼"));
+    fontButton.append(make("span", "name"), turning());
     let fontLabel = make("label", "", text.font);
     fontLabel.htmlFor = fontButton.id;
     let fontPanel = make("div", "zel-font-panel");
     fontPanel.hidden = true;
-    let search = focusable(make("input", "zel-font-search hidden"));
+    let search = focusable(make("input", "zel-font-search"));
     search.type = "text";
     search.id = "epub-layout-font-search";
     search.placeholder = text.fontSearch;
     search.setAttribute("aria-label", text.fontSearch);
     search.spellcheck = false;
-    // The reader moves among the names with the arrow keys, as within any of its groups.
-    let list = make("div", "zel-font-list hidden");
+    // The reader moves among the names with the arrow keys, as within any of its stops.
+    let list = stop(make("div", "zel-font-list"));
     list.id = "epub-layout-fonts";
     list.setAttribute("role", "listbox");
     list.setAttribute("aria-label", text.font);
-    if (model?.hasAttribute("data-tabstop")) list.setAttribute("data-tabstop", model.getAttribute("data-tabstop"));
     fontPanel.append(search, list);
     // Said when the book cannot be shown in the typeface chosen.
     let fontNote = make("p", "zel-font-note");
     fontNote.setAttribute("role", "status");
     fontNote.hidden = true;
-    fontPick.append(fontLabel, fontButton, fontNote, fontPanel);
-    words.append(fontPick);
-    let size = choice(text.size, "size", SIZES.map(name => [name, text.sizeChoices[name]]), text.sizeTips);
-    size.classList.add("zel-size");
-    words.append(size);
+    let fontLine = make("div", "zel-line zel-font");
+    fontLine.append(fontLabel, fontButton, fontNote, fontPanel);
+    body.append(fontLine);
 
+    // The line spacing: a slider, its value, and the way back to Zotero's.
     let leading = slider("leading", text.leadingTip);
-    leading.classList.add("resettable");
     // Zotero's own button for going back to its value, when the popup has one.
     // It is copied as it stands at that moment, for its drawing, and found
     // by the classes the reader gives it; failing that, a plain arrow
     // serves. Its words, and whether it shows, are then ours.
     let reset = popup.querySelector(".reflowable-appearance .row button.toolbar-button")?.cloneNode(true);
-    if (!reset) reset = focusable(make("button", "toolbar-button", "↺"));
+    if (reset) reset.removeAttribute("data-tabstop");
+    else reset = make("button", "toolbar-button", "↺");
+    focusable(reset);
     reset.type = "button";
     reset.classList.add("zel-reset", "hidden");
     reset.setAttribute("aria-label", text.leadingReset);
     reset.title = text.leadingReset;
-    leading.append(reset);
-    let rows = make("div", "zel-rows");
-    rows.append(leading);
-    words.append(rows);
+    let slide = make("div", "zel-slide");
+    slide.append(leading.input, leading.value, reset);
+    let leadingLine = make("div", "zel-line zel-row");
+    leadingLine.dataset.setting = "leading";
+    leadingLine.append(leading.label, slide);
+    body.append(leadingLine);
 
-    words.append(choice(text.align, "align", ALIGNS.map(name => [name, text.alignChoices[name]]), text.alignTips));
-    words.append(choice(text.hyphens, "hyphenation", ["none", "normal", "limited"].map(name => [name, text.hyphenChoices[name]]), text.hyphenTips));
-    words.append(choice(text.paragraphs, "paragraphs", PARAGRAPHS.map(name => [name, text.paragraphChoices[name]]), text.paragraphTips));
-    // Each of these is on or off by itself.
-    let finish = choice(text.finish, "finish", Object.keys(FINISH).map(name => [name, text.finishChoices[name]]), text.finishTips);
-    finish.querySelector(".zel-choice").classList.add("zel-toggles");
-    words.append(finish);
-    group.append(words);
+    body.append(choice(text.align, "align", ALIGNS.map(name => [name, text.alignChoices[name]]), text.alignTips));
+    body.append(choice(text.paragraphs, "paragraphs", PARAGRAPHS.map(name => [name, text.paragraphChoices[name]]), text.paragraphTips));
 
     // ---- The margins ----
-    let margins = make("div", "zel-panel");
-    margins.dataset.panel = "margins";
-    margins.append(choice(text.presetsLabel, "preset", Object.keys(PRESETS).map(name => [name, text.presets[name]]), text.presetTips));
-    rows = make("div", "zel-rows");
-    for (let key of ["side", "block", "gap", "width"]) rows.append(slider(key, key === "width" ? text.widthTip : ""));
-    margins.append(rows);
-    group.append(margins);
+    // Three presets, and, put away until asked for, a slider for each of
+    // the four numbers a preset sets.
+    let margins = choice(text.margins, "preset", Object.keys(PRESETS).map(name => [name, text.presets[name]]), text.presetTips);
+    let more = focusable(make("button", "zel-more"));
+    more.type = "button";
+    more.title = text.customTip;
+    more.setAttribute("aria-expanded", "false");
+    more.setAttribute("aria-controls", "epub-layout-margins");
+    more.append(turning(), make("span", "", text.custom));
+    let rows = make("div", "zel-rows");
+    rows.id = "epub-layout-margins";
+    rows.hidden = true;
+    for (let key of ["side", "block", "gap", "width"]) {
+      let parts = slider(key, key === "width" ? text.widthTip : "");
+      let row = make("div", "zel-row");
+      row.dataset.setting = key;
+      row.append(parts.label, parts.input, parts.value);
+      rows.append(row);
+    }
+    margins.append(more, rows);
+    body.append(margins);
 
     // ---- The colours ----
-    let tints = make("div", "zel-panel");
-    tints.dataset.panel = "colours";
-    let pairs = make("div", "zel-pick");
-    pairs.append(make("label", "", text.coloursLabel));
-    let swatches = make("div", "zel-swatches");
+    // One stop, as a row of buttons is. Each pair is shown in its own
+    // colours; its name, where it comes from and how far apart its colours
+    // are show when it is pointed at, and its name is what is read out.
+    let swatches = stop(make("div", "zel-swatches"));
     swatches.setAttribute("role", "group");
     swatches.setAttribute("aria-label", text.coloursLabel);
     for (let pair of this.colours.PAIRS) {
-      // Each is shown in its own colours, with how far apart they are.
-      let swatch = focusable(make("button", "zel-swatch"));
+      let swatch = item(make("button", "zel-swatch", "Aa"));
       swatch.type = "button";
       swatch.dataset.pair = pair.name;
       swatch.style.backgroundColor = pair.background;
       swatch.style.color = pair.foreground;
       let contrast = this.colours.contrast(pair.background, pair.foreground).toLocaleString(this.locale, { maximumFractionDigits: 1 });
-      swatch.title = text.colourTips[pair.name] + " " + text.colourContrast.replace("{n}", contrast);
-      swatch.append(make("span", "sample", "Aa"), make("span", "name", text.colours[pair.name]));
+      swatch.setAttribute("aria-label", text.colours[pair.name]);
+      swatch.title = text.colours[pair.name] + " — " + text.colourTips[pair.name] + " " + text.colourContrast.replace("{n}", contrast);
       swatches.append(swatch);
     }
-    pairs.append(swatches);
-    tints.append(pairs, make("p", "zel-hint", text.coloursNote));
-    group.append(tints);
+    let tints = line(text.coloursLabel, swatches);
+    // What a click does, and for what: said when the name is pointed at.
+    tints.firstChild.title = text.coloursNote;
+    body.append(tints);
+
+    // The way to the settings that are chosen once, in Zotero's settings window.
+    let link = focusable(make("button", "zel-link", text.more));
+    link.type = "button";
+    link.title = text.moreTip;
+    group.append(link);
 
     this.fillFonts(state, group);
 
@@ -2077,8 +2182,9 @@ var EpubLayoutPlugin = class {
       }
     });
     // A click, on whatever it fell: a swatch, a button of a row, the button
-    // that opens the list of typefaces, a name in that list, or the arrow
-    // that gives the line spacing back to Zotero.
+    // that opens the list of typefaces, a name in that list, the arrow that
+    // gives the line spacing back to Zotero, the button that shows the
+    // sliders of the margins, or the way to Zotero's settings.
     group.addEventListener("click", event => {
       let target = event.target;
       let swatch = target.closest?.(".zel-swatch");
@@ -2091,13 +2197,9 @@ var EpubLayoutPlugin = class {
       if (button) {
         let setting = button.parentNode.dataset.setting;
         let value = button.dataset.value;
-        if (setting === "tab") this.showTab(value);
-        else if (setting === "scope") this.setScope(state, value);
+        if (setting === "scope") this.setScope(state, value);
         else if (setting === "preset") this.set(PRESETS[value], { state });
         else if (setting === "textPreset") this.setTextPreset(value, state);
-        else if (setting === "hyphenation") this.setHyphenation(value, state);
-        // A finishing touch is switched on, or off when it was on.
-        else if (setting === "finish") this.set({ [value]: this.settingsOf(state)[value] === FINISH[value] ? "book" : FINISH[value] }, { state });
         else this.set({ [setting]: value }, { state });
         return;
       }
@@ -2116,7 +2218,13 @@ var EpubLayoutPlugin = class {
       if (back) {
         let key = back.closest(".zel-row").dataset.setting;
         if (OPTIONAL.includes(key)) this.set({ [key]: 0 }, { state });
+        return;
       }
+      if (target.closest?.(".zel-more")) {
+        this.showCustom(!this.custom);
+        return;
+      }
+      if (target.closest?.(".zel-link")) this.openSettings();
     });
     return group;
   }
@@ -2226,8 +2334,14 @@ var EpubLayoutPlugin = class {
     }
     write(notice, "textContent", said);
     write(notice, "hidden", !fixed);
-    write(group.querySelector(".zel-tabs"), "hidden", fixed);
-    for (let panel of group.querySelectorAll(".zel-panel")) write(panel, "hidden", fixed || panel.dataset.panel !== this.tab);
+    write(group.querySelector(".zel-body"), "hidden", fixed);
+    // A book that cannot be named has no settings of its own to offer.
+    write(group.querySelector(".zel-scope"), "hidden", fixed || !state.book);
+    // The sliders of the margins, shown or put away.
+    attribute(group.querySelector(".zel-more"), "aria-expanded", String(this.custom));
+    write(group.querySelector(".zel-rows"), "hidden", !this.custom);
+    // The way to Zotero's settings window, when there is one.
+    write(group.querySelector(".zel-link"), "hidden", !this.reachable());
 
     // The sliders: where each stands, what is written beside it, and
     // whether it has an effect in the way the book is read now.
@@ -2245,7 +2359,7 @@ var EpubLayoutPlugin = class {
       }
       else if (key === "leading") {
         // While Zotero decides, the slider stands where the book's spacing is.
-        if (!settings.leading) position = (this.tab === "text" ? this.measured(state) : null) ?? Number(input.value);
+        if (!settings.leading) position = (fixed ? null : this.measured(state)) ?? Number(input.value);
         shown = settings.leading
           ? layout.spacing(settings.leading).toLocaleString(this.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
           : text.leadingZotero;
@@ -2260,19 +2374,23 @@ var EpubLayoutPlugin = class {
     }
 
     // The rows of buttons: which value of each is the one in use.
+    let own = !!this.own(state);
     let active = {
-      tab: this.tab,
       scope: this.scope(state),
       preset: layout.presetOf(settings),
       textPreset: this.textPreset(state),
-      size: settings.size,
       align: settings.align,
-      hyphenation: this.hyphenation(state),
       paragraphs: settings.paragraphs
     };
-    // A book that cannot be named has no settings of its own to offer.
-    // Nor do the colours, which are Zotero's own setting for everything its reader shows.
-    write(group.querySelector(".zel-scope"), "hidden", fixed || !state.book || this.tab === "colours");
+    for (let button of group.querySelectorAll(".zel-choice button")) {
+      let setting = button.parentNode.dataset.setting;
+      let on = active[setting] === button.dataset.value;
+      toggle(button, "active", on);
+      attribute(button, "aria-pressed", String(on));
+      // From the controls of a book that has settings of its own, a text
+      // preset leaves alone what every book shares: its words say so.
+      if (setting === "textPreset") write(button, "title", text.textPresetTips[button.dataset.value] + (own ? " " + text.presetOwn : ""));
+    }
     // The swatch of the pair that is the reader's theme now, if it is one.
     let pair = this.pairOf(state);
     for (let swatch of group.querySelectorAll(".zel-swatch")) {
@@ -2280,21 +2398,14 @@ var EpubLayoutPlugin = class {
       toggle(swatch, "active", on);
       attribute(swatch, "aria-pressed", String(on));
     }
-    // How typefaces are sized says nothing while none is chosen.
-    let sizing = group.querySelector(".zel-size");
-    toggle(sizing, "off", !settings.font);
-    write(sizing, "title", settings.font ? "" : text.sizeNoFont);
-    for (let button of group.querySelectorAll(".zel-choice button")) {
-      let setting = button.parentNode.dataset.setting;
-      let on = setting === "finish" ? settings[button.dataset.value] === layout.FINISH[button.dataset.value] : active[setting] === button.dataset.value;
-      toggle(button, "active", on);
-      attribute(button, "aria-pressed", String(on));
-    }
 
     // The typeface: its name on the button, and its line in the list.
     let fontButton = group.querySelector(".zel-font-button");
     let name = fontButton.querySelector(".name");
-    write(name, "textContent", settings.font ? fonts.label(settings.font) : text.fontDefault);
+    let label = settings.font ? fonts.label(settings.font) : text.fontDefault;
+    write(name, "textContent", label);
+    // The whole name, for one too long for the button.
+    write(fontButton, "title", label);
     // The name is written in the typeface it names. What was last asked for
     // is kept beside it: the page gives the value back written its own
     // way, and comparing with that would never find it the same.
@@ -2313,9 +2424,6 @@ var EpubLayoutPlugin = class {
     write(note, "hidden", !status);
     attribute(fontButton, "aria-expanded", String(state.fontsOpen));
     write(group.querySelector(".zel-font-panel"), "hidden", !state.fontsOpen);
-    // What cannot be reached is taken out of the reader's round of the controls.
-    toggle(group.querySelector(".zel-font-search"), "hidden", !state.fontsOpen);
-    toggle(group.querySelector(".zel-font-list"), "hidden", !state.fontsOpen);
     for (let option of group.querySelectorAll(".zel-font-option")) {
       let on = fonts.fold(option.dataset.value) === fonts.fold(settings.font);
       attribute(option, "aria-selected", String(on));
@@ -2324,6 +2432,154 @@ var EpubLayoutPlugin = class {
     // The look of the controls dims them in Zotero's part of the popup.
     attribute(group, "data-font", settings.font ? "" : null);
     attribute(group, "data-leading", settings.leading ? "" : null);
+
+    // What cannot be reached is taken out of the reader's round of the
+    // controls: a stop that is put away, inside something that is, or
+    // switched off loses the reader's mark until it can be used again.
+    // The Tab key would otherwise stay on the control before it for good.
+    for (let node of group.querySelectorAll("[data-zel-stop]")) {
+      let reached = !node.disabled && !node.classList.contains("hidden") && !node.closest("[hidden]");
+      attribute(node, "data-tabstop", reached ? node.dataset.zelStop : null);
+    }
+  }
+
+  // ---- The page of Zotero's settings ----
+
+  // Add the plugin's page to Zotero's settings window: the settings that
+  // are chosen once, for every book. Called once, by start().
+  // Zotero.PreferencePanes is how Zotero lets a plugin add such a page; it
+  // takes the page away by itself when the plugin stops, and answers a
+  // moment later with the name it gave the page, which is needed to open
+  // the window on it. Zotero.Utilities.Internal.openPreferences is its own
+  // way of opening that window, which the link at the foot of the popup
+  // uses. Without the first there is no page: those settings can then only
+  // be changed in the configuration editor. Without the second the page is
+  // there, and the popup has no link to it. Either is said once in the log.
+  register() {
+    let { Zotero, text } = this;
+    let { src, script } = this.constructor.PANE;
+    if (typeof Zotero.PreferencePanes?.register !== "function") {
+      Zotero.logError(new Error(text.noPane.replace("{what}", "Zotero.PreferencePanes.register")));
+      return;
+    }
+    if (typeof Zotero.Utilities?.Internal?.openPreferences !== "function") {
+      Zotero.logError(new Error(text.noLink.replace("{what}", "Zotero.Utilities.Internal.openPreferences")));
+    }
+    // With no picture named, Zotero shows the plugin's icon beside the name.
+    Promise.resolve()
+      .then(() => Zotero.PreferencePanes.register({
+        pluginID: this.pluginID, src: this.rootURI + src, label: this.constructor.NAME, scripts: [this.rootURI + script]
+      }))
+      .then(id => {
+        // The plugin may have stopped meanwhile: Zotero then took the page away.
+        if (!this.running || !id) return;
+        this.paneID = id;
+        // The link to the page shows in the popups that are open already.
+        this.applyAll();
+      })
+      .catch(error => Zotero.logError(error));
+  }
+
+  // Whether Zotero's settings window can be opened on the plugin's page.
+  reachable() {
+    return !!this.paneID && typeof this.Zotero.Utilities?.Internal?.openPreferences === "function";
+  }
+
+  // Open Zotero's settings window on the plugin's page, or bring it to the
+  // front when it is open already. True when Zotero was asked to.
+  openSettings() {
+    if (!this.reachable()) return false;
+    this.Zotero.Utilities.Internal.openPreferences(this.paneID);
+    return true;
+  }
+
+  // Fill in the plugin's page of Zotero's settings window, and tie its
+  // controls to the settings. Called by pane.js each time Zotero has put
+  // the page in a settings window, with root, the outermost element of
+  // pane.xhtml.
+  // The page says by attributes what goes where. data-zel-text names the
+  // words of an element, as a path into strings.js ("pane.intro"), and
+  // data-zel-tip those shown when it is pointed at. data-zel-setting, on a
+  // group of radio buttons or on a check box, names what it changes. The
+  // controls are of Zotero's own kind (XUL): a check box and a radio button
+  // take their words as a label, and all say that they were used by an
+  // event named "command".
+  pane(root) {
+    if (!this.running || !root || this.panes.has(root)) return;
+    let words = path => String(path).split(".").reduce((found, key) => found?.[key], this.text);
+    // In a paragraph, French keeps a quotation mark with the word it holds,
+    // and a colon or a semicolon with the word before it: the space between
+    // them becomes one at which no line is broken. The words of strings.js
+    // have plain spaces, which is all that a label or a tooltip needs.
+    let tied = said => said.replace(/« /g, "«\u00a0").replace(/ ([»:;?!])/g, "\u00a0$1");
+    for (let node of root.querySelectorAll("[data-zel-text]")) {
+      let said = words(node.getAttribute("data-zel-text"));
+      if (typeof said !== "string") continue;
+      if (["checkbox", "radio"].includes(node.localName)) node.setAttribute("label", said);
+      else node.textContent = tied(said);
+    }
+    for (let node of root.querySelectorAll("[data-zel-tip]")) {
+      let said = words(node.getAttribute("data-zel-tip"));
+      if (typeof said === "string") node.setAttribute("tooltiptext", said);
+    }
+    // One listener for all the controls: the event of a radio button goes
+    // up to its group, which is what names the setting.
+    root.addEventListener("command", event => this.fromPane(event.target?.closest?.("[data-zel-setting]")));
+    // When its window closes, or is loaded anew, Zotero sends each page an
+    // event named "unload": from then on the page is no longer kept up to
+    // date. It is the page's own event that is waited for; the window's
+    // would come after Zotero has let go of what the page was made with.
+    root.addEventListener("unload", () => this.panes.delete(root), { once: true });
+    this.panes.add(root);
+    this.showPane(root);
+  }
+
+  // A control of the settings page was used: the setting it stands for is
+  // changed for every book, stored, and shown at once in the open books.
+  // control: a group of radio buttons or a check box, as pane() describes them.
+  fromPane(control) {
+    if (!this.running || !control) return;
+    let { FINISH } = this.layout;
+    let setting = control.getAttribute("data-zel-setting");
+    if (setting === "size") this.set({ size: control.value });
+    else if (setting === "hyphenation") this.setHyphenation(control.value);
+    // A finishing touch is on or off.
+    else if (Object.hasOwn(FINISH, setting)) this.set({ [setting]: control.checked ? FINISH[setting] : "book" });
+    // The repair has no place among the layout settings: start() listens
+    // for it, and sees to the open books.
+    else if (setting === this.constructor.REPAIR) this.Zotero.Prefs.set(this.constructor.PREF + setting, !!control.checked);
+  }
+
+  // Show the current settings in a settings page. Nothing is written that
+  // is already there.
+  showPane(root) {
+    let { FINISH } = this.layout;
+    for (let control of root.querySelectorAll("[data-zel-setting]")) {
+      let setting = control.getAttribute("data-zel-setting");
+      let value = setting === "size" ? this.settings.size : setting === "hyphenation" ? this.hyphenation() : null;
+      if (value !== null) {
+        if (control.value !== value) control.value = value;
+        continue;
+      }
+      let on = Object.hasOwn(FINISH, setting) ? this.settings[setting] === FINISH[setting] : setting === this.constructor.REPAIR ? this.mending : null;
+      if (on !== null && control.checked !== on) control.checked = on;
+    }
+  }
+
+  // Bring the settings pages that are open up to date: called with every
+  // change, from wherever it comes. A page whose window has gone without
+  // a word is forgotten.
+  showPanes() {
+    for (let root of [...this.panes]) {
+      try {
+        if (this.Cu.isDeadWrapper(root)) this.panes.delete(root);
+        else this.showPane(root);
+      }
+      catch (error) {
+        this.panes.delete(root);
+        if (!/dead object/.test(String(error))) this.Zotero.logError(error);
+      }
+    }
   }
 };
 

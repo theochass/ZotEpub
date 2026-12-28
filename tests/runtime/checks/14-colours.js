@@ -20,22 +20,22 @@ let original = colours();
 
 await popupOf(reader);
 let group = groupOf(reader);
-await showTab(reader, "colours");
-let shown = node => !!node && node.getClientRects().length > 0;
 let swatches = () => [...group.querySelectorAll(".zel-swatch")];
-same("a third tab shows six pairs of colours, by name", [group.querySelector('.zel-tabs button[data-value="colours"]').textContent, swatches().map(swatch => swatch.querySelector(".name").textContent)],
-  [french ? "Couleurs" : "Colours", french ? ["Papier", "Crème", "Pêche", "Gris", "Nuit", "Nuit chaude"] : ["Paper", "Cream", "Peach", "Grey", "Night", "Warm night"]]);
+let named = group.querySelector(".zel-swatches").closest(".zel-line").firstElementChild;
+same("one line shows six pairs of colours, each known by its name", [named.textContent, group.querySelector(".zel-swatches").getAttribute("aria-label"), swatches().map(swatch => swatch.getAttribute("aria-label"))],
+  [french ? "Couleurs" : "Colours", french ? "Couleurs" : "Colours", french ? ["Papier", "Crème", "Pêche", "Gris", "Nuit", "Nuit chaude"] : ["Paper", "Cream", "Peach", "Grey", "Night", "Warm night"]]);
+check("all in sight, on one row, each a sample of itself wide enough to be clicked", swatches().every(shown) && new Set(swatches().map(swatch => Math.round(swatch.getBoundingClientRect().top))).size === 1
+  && swatches().every(swatch => swatch.getBoundingClientRect().width >= 24 && swatch.textContent === "Aa"), swatches().map(swatch => [swatch.getBoundingClientRect().top, swatch.getBoundingClientRect().width]));
+check("what a click does is said where the line is named, and no longer takes room in the popup", named.title.length > 80 && /Zotero/.test(named.title) && !group.querySelector(".zel-pairs-note, .zel-colours-note, p:not(.zel-notice):not(.zel-font-note)"), named.title);
 let rgb = colour => "rgb(" + [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16)).join(", ") + ")";
 same("each drawn in its own colours", swatches().map(swatch => [swatch.dataset.pair, swatch.style.backgroundColor, swatch.style.color]),
   [["paper", rgb("#FAF4E8"), rgb("#121212")], ["cream", rgb("#FAFAC8"), rgb("#000000")], ["peach", rgb("#EDD1B0"), rgb("#000000")],
     ["grey", rgb("#D7D7DB"), rgb("#15141A")], ["night", rgb("#121212"), rgb("#E0E0E0")], ["warmNight", rgb("#282828"), rgb("#EBDBB2")]]);
-check("and each says where it comes from and how far apart its colours are", swatches().every(swatch => swatch.title.length > 60 && /\d+([.,]\d)? (pour|to) 1\.$/.test(swatch.title)),
-  swatches().map(swatch => swatch.title));
+check("and each says its name, where it comes from and how far apart its colours are", swatches().every(swatch => swatch.title.length > 60 && swatch.title.startsWith(swatch.getAttribute("aria-label") + " — ")
+  && /\d+([.,]\d)? (pour|to) 1\.$/.test(swatch.title)), swatches().map(swatch => swatch.title));
 same("the paper says a contrast of 17.1", /17[.,]1 (pour|to) 1\.$/.test(swatches()[0].title), true);
-same("none is marked while Zotero's own colours are in use, and the tab is the only one shown",
-  [swatches().filter(swatch => swatch.classList.contains("active")).length, [...group.querySelectorAll(".zel-panel")].filter(shown).map(panel => panel.dataset.panel)], [0, ["colours"]]);
-same("the choice between all books and this one is not offered for colours, which are Zotero's own setting", shown(group.querySelector(".zel-scope")), false);
-same("the tab is remembered", Zotero.Prefs.get("epubLayout.tab"), "colours");
+same("none is marked while Zotero's own colours are in use", [swatches().filter(swatch => swatch.classList.contains("active")).length, swatches().map(swatch => swatch.getAttribute("aria-pressed")).join()],
+  [0, "false,false,false,false,false,false"]);
 
 // ---- A pair is chosen ----
 let choose = async name => { swatches().find(swatch => swatch.dataset.pair === name).click(); await settle(); };
@@ -88,7 +88,6 @@ Zotero.Prefs.set(pref, started[0]);
 await Zotero.SyncedSettings.clear(library, "readerCustomThemes");
 await until(() => colours()[0] === original[0], 6000);
 same("with the themes removed in Zotero, the book has its first colours and no pair is marked", [colours(), themes(), swatches().filter(swatch => swatch.classList.contains("active")).length], [original, [], 0]);
-await showTab(reader, "text");
 await popupOf(reader, false);
 await reset();
 same("no error was logged, but Zotero's own for the files it does not find", errors().filter(error => !ownFontErrors(error)), []);

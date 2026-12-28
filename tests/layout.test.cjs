@@ -25,6 +25,29 @@ test("the stored defaults are Zotero's own values", () => {
     let written = typeof value === "string" ? `"${value}"` : String(value);
     assert.ok(prefs.includes(`pref("extensions.zotero.epubLayout.${key}", ${written});`), key);
   }
+  // The sliders of the margins start put away; and nothing is stored any more for tabs the popup no longer has.
+  assert.ok(prefs.includes('pref("extensions.zotero.epubLayout.customMargins", false);'));
+  assert.equal(/epubLayout\.tab"/.test(prefs), false);
+});
+
+test("five settings are the same for every book, and the others can be a book's own", () => {
+  assert.deepEqual([...Layout.COMMON].sort(), ["figures", "headings", "hyphens", "rhythm", "size"]);
+  for (let key of Layout.COMMON) assert.ok(key in Layout.ORIGINAL, key);
+  let settings = Layout.normalize({ side: 90, font: "Charter", leading: 140, align: "justify", paragraphs: "spaced", hyphens: "limited", size: "natural", figures: "oldstyle" });
+  // Each setting is of one kind or of the other, and none is lost.
+  let own = Layout.own(settings), shared = Layout.shared(settings);
+  assert.deepEqual(Object.keys(own), ["side", "block", "gap", "width", "font", "leading", "align", "paragraphs"]);
+  assert.deepEqual(Object.keys(shared).sort(), [...Layout.COMMON].sort());
+  assert.deepEqual({ ...own, ...shared }, settings);
+  // A few settings are sorted the same way.
+  assert.deepEqual([Layout.own({ leading: 150, rhythm: "lines" }), Layout.shared({ leading: 150, rhythm: "lines" })], [{ leading: 150 }, { rhythm: "lines" }]);
+  // What is in effect for a book with settings of its own: its own, and the five of all books.
+  let all = Layout.normalize({ font: "Georgia", leading: 120, hyphens: "normal", size: "even", headings: "balanced" });
+  let combined = Layout.combine(own, all);
+  assert.deepEqual(combined, { ...settings, hyphens: "normal", size: "even", figures: "book", headings: "balanced" });
+  assert.deepEqual(Object.keys(combined), Object.keys(all));
+  // Whatever a book holds for one of the five is passed over, and what it lacks is taken from the others.
+  assert.deepEqual(Layout.combine({ leading: 160, size: "natural", rhythm: "lines" }, all), { ...all, leading: 160 });
 });
 
 test("values are brought within their limits and onto their steps", () => {
@@ -97,6 +120,25 @@ test("every text preset is valid, is recognised, and leaves the margins alone", 
   assert.ok(Layout.fonts.bundled(advised.font));
   assert.ok(advised.leading >= 120 && advised.leading <= 150);
   assert.equal(Layout.presetOf(Layout.normalize({ font: "Charter" }), Layout.TEXT_PRESETS), null);
+});
+
+test("a text preset is told by the settings a book can have of its own, when the others are set aside", () => {
+  let told = settings => Layout.presetOf(Layout.normalize(settings), Layout.TEXT_PRESETS, Layout.COMMON);
+  for (let [name, preset] of Object.entries(Layout.TEXT_PRESETS)) {
+    // What the preset sets of a book's own settings is enough, whatever the five others are.
+    assert.equal(told(Layout.own(preset)), name);
+    assert.equal(told({ ...Layout.own(preset), hyphens: "normal", headings: "book", figures: "oldstyle", rhythm: "book", size: "natural" }), name);
+    // Each still names something a book can have of its own: none would fit every book.
+    assert.ok(Object.keys(Layout.own(preset)).length >= 3, name);
+  }
+  // Without the five set aside, the preset that sets a page as a book is set needs its finishing touches.
+  assert.equal(Layout.presetOf(Layout.normalize(Layout.own(Layout.TEXT_PRESETS.book)), Layout.TEXT_PRESETS), null);
+  // The three are told apart by what is left of them.
+  assert.equal(told({ ...Layout.own(Layout.TEXT_PRESETS.book), paragraphs: "book" }), null);
+  assert.equal(told({ ...Layout.own(Layout.TEXT_PRESETS.recommended), leading: 150 }), null);
+  assert.equal(told({ paragraphs: "indented" }), null);
+  // The presets of the margins are told as before: nothing is set aside for them.
+  assert.equal(Layout.presetOf(Layout.normalize(Layout.PRESETS.wide), Layout.PRESETS, Layout.COMMON), "wide");
 });
 
 test("a line spacing of nothing leaves it to Zotero; any other is between 1 and 2", () => {
@@ -400,12 +442,40 @@ test("both languages have the same words", () => {
     assert.match(Strings[language].fixedMended.many, /\{n\}/);
     for (let name of ["none", ...Layout.HYPHENS]) assert.ok(Strings[language].hyphenChoices[name] && Strings[language].hyphenTips[name], name);
     for (let key of ["side", "block", "gap", "width", "font", "leading", "align", "hyphens", "paragraphs", "size", "scope"]) assert.ok(Strings[language][key], key);
+    // The names of the lines of the popup, the button that shows the sliders of the margins, and the way to Zotero's settings.
+    for (let key of ["preset", "margins", "custom", "customTip", "coloursLabel", "more", "moreTip", "presetOwn", "finish"]) assert.ok(Strings[language][key], key);
+    for (let key of ["noPane", "noLink"]) assert.ok(Strings[language][key].includes("{what}"), key);
     for (let name of Layout.SIZES) assert.ok(Strings[language].sizeChoices[name] && Strings[language].sizeTips[name], name);
     for (let name of ["all", "book"]) assert.ok(Strings[language].scopes[name] && Strings[language].scopeTips[name], name);
     for (let entry of Layout.fonts.BUNDLED) assert.ok(Strings[language].fontNotes[entry.id], entry.id);
     for (let key of ["fontFailed", "fontAbsent", "fontCopy"]) assert.ok(Strings[language][key].includes("{name}"), key);
     assert.ok(Strings[language].pixels.includes("{n}") && Strings[language].characters.includes("{n}"));
   }
+});
+
+test("the page of Zotero's settings names words that both languages have, and a control for each setting chosen once", () => {
+  let markup = fs.readFileSync(path.join(root, "pane.xhtml"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
+  let named = [...markup.matchAll(/data-zel-(?:text|tip)="([^"]+)"/g)].map(match => match[1]);
+  assert.ok(named.length >= 20, String(named.length));
+  for (let language of ["en", "fr"]) {
+    for (let words of named) {
+      let found = words.split(".").reduce((inner, key) => inner?.[key], Strings[language]);
+      assert.equal(typeof found, "string", `${language}: ${words}`);
+      assert.ok(found.length > 2, `${language}: ${words}`);
+    }
+    // One line of explanation for each setting.
+    for (let key of ["intro", "sizeHelp", "hyphensHelp", "repairTitle", "repair", "repairHelp"]) assert.ok(Strings[language].pane[key].length > 10, key);
+  }
+  // The settings that are the same for every book, and the repair: each has its control, and no other setting has one.
+  let settings = [...markup.matchAll(/data-zel-setting="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(settings, ["size", "hyphenation", "headings", "figures", "rhythm", "repair"]);
+  // The choices offered are those the settings can take.
+  let values = [...markup.matchAll(/<radio value="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(values, [...Layout.SIZES, "none", ...Layout.HYPHENS]);
+  // The page is known by the name its script waits for.
+  let script = fs.readFileSync(path.join(root, "pane.js"), "utf8");
+  assert.match(markup, /<vbox id="zotepub-pane">/);
+  assert.match(script, /event\.target\?\.id === "zotepub-pane"/);
 });
 
 test("a typeface chosen is drawn with small letters of one height, unless each is to keep its own size", () => {
@@ -428,7 +498,11 @@ test("the package holds every file the plugin loads", () => {
   let bootstrap = fs.readFileSync(path.join(root, "bootstrap.js"), "utf8");
   let loaded = [...bootstrap.matchAll(/"([a-z]+\.js)"/g)].map(match => match[1]);
   assert.deepEqual(loaded, ["strings.js", "fonts.js", "layout.js", "books.js", "files.js", "colours.js", "plugin.js"]);
-  for (let file of [...loaded, "bootstrap.js", "prefs.js", "manifest.json"]) {
+  // And the two that Zotero loads for its settings window, which plugin.js names to it.
+  let plugin = fs.readFileSync(path.join(root, "plugin.js"), "utf8");
+  let pane = plugin.match(/static PANE = \{ src: "([a-z]+\.xhtml)", script: "([a-z]+\.js)" \};/);
+  assert.deepEqual(pane?.slice(1), ["pane.xhtml", "pane.js"]);
+  for (let file of [...loaded, ...pane.slice(1), "bootstrap.js", "prefs.js", "manifest.json"]) {
     assert.ok(build.includes(`"${file}"`), file);
     assert.ok(fs.existsSync(path.join(root, file)), file);
   }

@@ -21,10 +21,12 @@ pref("extensions.zotero.epubLayout.headings", "book");
 pref("extensions.zotero.epubLayout.figures", "book");
 pref("extensions.zotero.epubLayout.rhythm", "book");
 // Whether a page is given the typefaces of its book that Zotero's reader does not find.
-// It has no control: it is changed in Zotero's configuration editor.
+// Its control is in the plugin's page of Zotero's settings, with those of the
+// letter size, the cutting of words and the finishing touches.
 pref("extensions.zotero.epubLayout.repair", true);
 // The books that have settings of their own, as one line of text: books.js
 // says how it is written.
 pref("extensions.zotero.epubLayout.books", "");
-// Which of the sets of controls was last looked at.
-pref("extensions.zotero.epubLayout.tab", "text");
+// Whether the sliders of the margins are shown in the reader's popup, under
+// the three presets.
+pref("extensions.zotero.epubLayout.customMargins", false);

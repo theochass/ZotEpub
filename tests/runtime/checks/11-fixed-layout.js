@@ -43,20 +43,28 @@ let said = french
   ? "Ce livre est en mise en page fixe : chaque page est dessinée telle que son éditeur l'a composée. Les réglages de texte, de marges et de couleurs ne s'y appliquent pas. ZotEpub lui a rendu 2 polices que le lecteur de Zotero ne trouvait pas."
   : "This book has a fixed layout: each page is drawn as its publisher composed it. Text, margin and colour settings do not apply to it. ZotEpub gave it back 2 typefaces that Zotero's reader could not find.";
 same("in the popup, a few words say what the book is and what was done for it", [notice?.hidden, notice?.textContent], [false, said]);
-let shown = node => !!node && node.getClientRects().length > 0;
-same("and stand in place of the controls, which would change nothing here",
-  [shown(notice), shown(group.querySelector(".zel-tabs")), shown(group.querySelector(".zel-scope")), [...group.querySelectorAll(".zel-panel")].filter(shown).length], [true, false, false, 0]);
+same("and stand in place of the controls, which would change nothing here: the name of the plugin is left, with no choice of books and no line",
+  [shown(notice), group.querySelector(".zel-title").textContent, shown(group.querySelector(".zel-scope")), [...group.querySelectorAll(".zel-body > .zel-line")].filter(shown).length], [true, "ZotEpub", false, 0]);
 
-// The repair can be switched off, as the configuration editor would.
-Zotero.Prefs.set("epubLayout.repair", false);
+// The repair can be switched off in the plugin's page of Zotero's settings, which the popup still leads to.
+let link = group.querySelector(".zel-link");
+check("the way to Zotero's settings is still offered", shown(link) && !link.disabled);
+link.click();
+check("and opens the plugin's page there", await paneReady());
+same("where the repair is on, and named in Zotero's language", [paneShows().repair, paneOf().querySelector('[data-zel-setting="repair"]').getAttribute("label")],
+  [true, french ? "Rendre aux livres les polices que le lecteur ne trouve pas" : "Give books back the typefaces that the reader does not find"]);
+await usePane("repair");
 await until(() => brokenLook(drawn()), 6000);
-check("switched off by its setting, the repair takes its typefaces back: the page is as Zotero alone shows it", brokenLook(drawn()) && Zotero.EpubLayout.mended(stateOf()) === 0, drawn());
+check("switched off there, the repair takes its typefaces back: the page is as Zotero alone shows it",
+  brokenLook(drawn()) && Zotero.EpubLayout.mended(stateOf()) === 0 && Zotero.Prefs.get("epubLayout.repair") === false && paneShows().repair === false, [drawn(), Zotero.Prefs.get("epubLayout.repair")]);
 check("whose lines no longer fit the widths they were given", JSON.stringify(widths()) !== JSON.stringify(fitting), [widths(), fitting]);
 await sleep(200);
 same("and the popup no longer says that typefaces were given back", notice.textContent, said.replace(/ ZotEpub .*$/, ""));
 Zotero.Prefs.clear("epubLayout.repair");
 await until(() => mendedLook(drawn()), 6000);
-check("switched on again, it gives them back", mendedLook(drawn()) && Zotero.EpubLayout.mended(stateOf()) === 2 && JSON.stringify(widths()) === JSON.stringify(fitting), [drawn(), widths()]);
+check("switched on again, as the configuration editor would, it gives them back", mendedLook(drawn()) && Zotero.EpubLayout.mended(stateOf()) === 2 && JSON.stringify(widths()) === JSON.stringify(fitting), [drawn(), widths()]);
+same("and the settings page, still open, shows it on", paneShows().repair, true);
+await closeSettings();
 await popupOf(reader, false);
 
 // Another page of the book has a style sheet of its own, which names the same files.

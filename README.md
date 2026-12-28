@@ -31,59 +31,87 @@ Tant qu'aucun réglage n'est modifié, l'extension ne change rien au lecteur.
 
 ## Utilisation
 
-Ouvrir un EPUB, puis le bouton « Aa » de la barre du lecteur. Les nouveaux réglages se trouvent sous ceux de Zotero pour le texte, dans trois onglets : **Texte**, **Marges** et **Couleurs**.
+Les réglages sont à deux endroits :
 
-| Onglet Texte | Liste des polices | Onglet Marges | Onglet Couleurs |
-| --- | --- | --- | --- |
-| ![Le panneau « Aa » avec l'onglet Texte : préréglages, police, taille des lettres, interligne, alignement, césure, paragraphes et finitions](docs/images/reglages-texte.png) | ![Le même panneau avec la liste des polices ouverte : un champ de recherche, puis les polices fournies avec empattements, chacune écrite dans son propre dessin](docs/images/reglages-polices.png) | ![Le panneau « Aa » avec l'onglet Marges : préréglages et quatre curseurs](docs/images/reglages-marges.png) | ![Le panneau « Aa » avec l'onglet Couleurs : six pastilles, chacune dans ses couleurs ; « Papier » est en cours, et figure aussi dans la rangée de thèmes de Zotero](docs/images/reglages-couleurs.png) |
+- **dans le panneau « Aa » du lecteur**, ceux qu'on change en lisant : police, interligne, alignement, paragraphes, marges et couleurs ;
+- **dans les paramètres de Zotero**, page **ZotEpub**, ceux qu'on choisit une fois, pour tous les livres : taille des lettres, césure, finitions et polices des livres.
 
 Le livre suit chaque réglage pendant qu'on le change, sans perdre la page en cours. Les réglages valent dans les onglets, les fenêtres de lecture séparées et les deux moitiés d'une vue scindée. Ils sont conservés d'une session à l'autre.
 
-### Pour tous les livres, ou pour celui-ci
+### Dans le panneau « Aa »
 
-En haut des réglages, **Réglages pour** dit à qui ils s'appliquent :
+Ouvrir un EPUB, puis le bouton « Aa » de la barre du lecteur. Les réglages de ZotEpub se trouvent sous ceux de Zotero pour le texte, en une seule vue : une ligne par réglage.
 
-- **Tous les livres** : les réglages communs, ceux de tout livre qui n'a pas les siens.
-- **Ce livre** : le livre ouvert reçoit ses propres réglages, qui partent de ceux qu'il avait. Ce qu'on change ensuite ne vaut que pour lui, et lui reste attaché d'une session à l'autre.
+| Le panneau | Liste des polices | Marges sur mesure | Une association de couleurs |
+| --- | --- | --- | --- |
+| ![Le panneau « Aa » : sous les réglages de Zotero, l'en-tête ZotEpub avec le choix « Tous les livres » ou « Ce livre », puis une ligne par réglage : préréglage, police, interligne, alignement, paragraphes, marges et couleurs, et le lien « Autres réglages… »](docs/images/reglages-panneau.png) | ![Le même panneau avec la liste des polices ouverte : un champ de recherche, puis les polices fournies avec empattements, chacune écrite dans son propre dessin](docs/images/reglages-polices.png) | ![Le même panneau, « Sur mesure » déplié sous les préréglages de marges : quatre curseurs](docs/images/reglages-marges.png) | ![Le même panneau : la pastille « Papier » est encadrée, et l'association figure aussi dans la rangée de thèmes de Zotero](docs/images/reglages-couleurs.png) |
 
-Revenir à « Tous les livres » ne perd rien : les réglages du livre sont mis de côté, et retrouvés en choisissant de nouveau « Ce livre ».
-
-| Un livre avec ses propres réglages | Le même panneau en thème sombre |
-| --- | --- |
-| ![Le panneau « Aa » : « Ce livre » est choisi, et la police de ce livre est Luciole](docs/images/reglages-ce-livre.png) | ![Le lecteur en thème sombre, un livre affiché en Luciole avec ses propres réglages](docs/images/sombre.png) |
-
-### Onglet Texte
-
-| Réglage | Effet | Valeurs |
+| Ligne | Effet | Valeurs |
 | --- | --- | --- |
-| Préréglages | « Conseillé » choisit Literata, un interligne de 1,40 et la césure limitée. « Livre » compose le texte comme une page imprimée : Literata, interligne de 1,35, texte justifié, césure limitée, paragraphes en retrait et les trois finitions. « Zotero » rend tout le texte à Zotero : police, interligne, alignement, césure, paragraphes et finitions. | Zotero, Conseillé, Livre |
+| ZotEpub | À qui s'appliquent les réglages du panneau : à tous les livres, ou à celui-ci seulement. Voir [plus bas](#pour-tous-les-livres-ou-pour-celui-ci). | Tous les livres, Ce livre |
+| Préréglage | « Conseillé » choisit Literata, un interligne de 1,40 et la césure limitée. « Livre » compose le texte comme une page imprimée : Literata, interligne de 1,35, texte justifié, césure limitée, paragraphes en retrait et les trois finitions. « Zotero » rend tout le texte à Zotero : police, interligne, alignement, césure, paragraphes et finitions. | Zotero, Conseillé, Livre |
 | Police | Police du texte courant. La liste propose les onze polices fournies, classées par genre, puis des polices de lecture trouvées sur l'ordinateur. Le champ de recherche donne accès à toutes les polices installées. Une infobulle dit en une ligne à quoi sert chaque police fournie. | Par défaut, ou une police |
-| Taille des lettres | « Égalisée » : toutes les polices sont affichées avec la même hauteur de minuscules, pour que changer de police ne change pas la taille apparente du texte. « Naturelle » : chaque police garde sa taille propre. | Égalisée, Naturelle |
 | Interligne | Distance entre les lignes, en multiples de la taille du texte. La flèche à droite du curseur rend l'interligne à Zotero. | 1,00 à 2,00 |
 | Alignement | Tel que le livre le prévoit, aligné à gauche avec des espaces réguliers, ou justifié. | Du livre, À gauche, Justifié |
-| Césure | Coupure des mots en fin de ligne : aucune, celle de Zotero, ou plus rare. | Sans, Normale, Limitée |
 | Paragraphes | Tels que le livre les a prévus, séparés par un espace, ou marqués par un retrait. | Du livre, Espacés, En retrait |
-| Finitions | Trois boutons indépendants. **Titres** : les lignes d'un titre ont des longueurs voisines, et aucun de ses mots n'est coupé. **Chiffres** : dans le texte, des chiffres elzéviriens, à la hauteur des minuscules ; les tableaux gardent des chiffres alignés. **Rythme** : les espaces entre les blocs se comptent en lignes entières, soit une ligne autour d'une citation, d'une liste, d'un tableau ou d'une figure, et deux lignes avant un titre, une après. | Chacune activée ou non |
+| Marges | Un préréglage règle d'un clic les marges, l'espace entre les colonnes et la largeur des lignes. « Zotero » rétablit les marges d'origine. **Sur mesure** déplie quatre curseurs pour les régler un à un. | Zotero, Aéré, Large |
+| Couleurs | Six associations d'une couleur de page et d'une couleur de texte. Voir [Couleurs](#couleurs). | Six pastilles |
+| Autres réglages… | Ouvre la page ZotEpub des paramètres de Zotero. | |
 
-| Le préréglage « Livre », avec les marges « Large » | Ses réglages dans le panneau |
-| --- | --- |
-| ![Un livre sur deux colonnes, composé comme une page imprimée : texte justifié, paragraphes en retrait, titres précédés de deux lignes de blanc](docs/images/livre.png) | ![Le panneau « Aa » : le préréglage Livre est marqué, ainsi que Justifié, Limitée, En retrait et les trois finitions](docs/images/reglages-finitions.png) |
+Le préréglage marqué est celui qui correspond à ce que le panneau montre : police, interligne, alignement et paragraphes. La césure et les finitions, qui se règlent dans les paramètres de Zotero, n'entrent pas en compte.
 
-### Onglet Marges
+Les quatre curseurs de « Sur mesure » :
 
-| Réglage | Effet | Valeurs |
+| Curseur | Effet | Valeurs |
 | --- | --- | --- |
-| Préréglages | Règle d'un clic les quatre curseurs. « Zotero » rétablit les marges d'origine. | Zotero, Aéré, Large |
 | Marges latérales | Espace à gauche et à droite du texte. | 0 à 400 px |
 | Marges haut et bas | Espace au-dessus et au-dessous du texte, en lecture page par page. | 0 à 200 px |
 | Espace entre les colonnes | Espace entre les deux colonnes, quand le livre est affiché sur deux colonnes. | 20 à 300 px |
 | Largeur maximale des lignes | Limite la longueur des lignes ; la page est alors centrée. À fond à droite, « Auto » : pas de limite. | environ 45 à 110 caractères, ou Auto |
 
-Un curseur grisé n'a pas d'effet dans le mode de lecture actuel.
+Un curseur grisé n'a pas d'effet dans le mode de lecture actuel. Le panneau se souvient si les curseurs étaient dépliés.
 
-### Onglet Couleurs
+| Le préréglage « Livre », avec les marges « Large » | Ces choix dans le panneau |
+| --- | --- |
+| ![Un livre sur deux colonnes, composé comme une page imprimée : texte justifié, paragraphes en retrait, titres précédés de deux lignes de blanc](docs/images/livre.png) | ![Le panneau « Aa » : le préréglage Livre est marqué, ainsi que Justifié, En retrait et les marges Large](docs/images/reglages-livre.png) |
 
-Six associations d'une couleur de page et d'une couleur de texte. Un clic ajoute l'association aux thèmes du lecteur de Zotero et l'applique ; la pastille de celle qui est en cours est encadrée.
+### Dans les paramètres de Zotero
+
+Ouvrir les paramètres de Zotero (menu **Zotero** sous macOS, **Édition** ailleurs), page **ZotEpub**. Le lien **Autres réglages…**, au bas du panneau « Aa », y mène directement. Ces réglages sont les mêmes pour tous les livres, et les livres ouverts les suivent aussitôt.
+
+![La page ZotEpub des paramètres de Zotero : taille des lettres, césure, finitions et polices des livres, chacune avec une ligne d'explication](docs/images/parametres.png)
+
+| Réglage | Effet | Valeurs |
+| --- | --- | --- |
+| Taille des lettres | « Égalisée » : toutes les polices sont affichées avec la même hauteur de minuscules, pour que changer de police ne change pas la taille apparente du texte. « Naturelle » : chaque police garde sa taille propre. Sans effet tant qu'aucune police n'est choisie dans le panneau. | Égalisée, Naturelle |
+| Césure | Coupure des mots en fin de ligne : aucune, celle de Zotero, ou plus rare. | Sans, Normale, Limitée |
+| Finitions | Trois cases indépendantes. **Titres** : les lignes d'un titre ont des longueurs voisines, et aucun de ses mots n'est coupé. **Chiffres** : dans le texte, des chiffres elzéviriens, à la hauteur des minuscules ; les tableaux gardent des chiffres alignés. **Rythme** : les espaces entre les blocs se comptent en lignes entières, soit une ligne autour d'une citation, d'une liste, d'un tableau ou d'une figure, et deux lignes avant un titre, une après. | Chacune cochée ou non |
+| Polices des livres | « Rendre aux livres les polices que le lecteur ne trouve pas » : la réparation décrite [plus bas](#livres-dont-les-polices-napparaissent-pas). Cochée au départ. | Cochée ou non |
+
+### Pour tous les livres, ou pour celui-ci
+
+En tête des réglages du panneau, à côté du nom **ZotEpub**, un choix dit à qui ils s'appliquent :
+
+- **Tous les livres** : les réglages communs, ceux de tout livre qui n'a pas les siens.
+- **Ce livre** : le livre ouvert reçoit ses propres réglages, qui partent de ceux qu'il avait. Ce qu'on change ensuite dans le panneau ne vaut que pour lui, et lui reste attaché d'une session à l'autre.
+
+Revenir à « Tous les livres » ne perd rien : les réglages du livre sont mis de côté, et retrouvés en choisissant de nouveau « Ce livre ».
+
+Un livre peut avoir en propre sa police, son interligne, son alignement, ses paragraphes et ses marges. La taille des lettres, la césure et les finitions sont les mêmes pour tous les livres. En conséquence :
+
+- pour « Tous les livres », un préréglage règle tout ce qu'il annonce, césure et finitions comprises ;
+- pour « Ce livre », il ne règle que ce que le livre a en propre (police, interligne, alignement, paragraphes), et laisse la césure et les finitions telles que tous les livres les ont ;
+- les couleurs sont des thèmes de Zotero : elles valent pour tout ce que le lecteur affiche, quel que soit ce choix.
+
+Jusqu'à la version 0.5, un livre pouvait aussi avoir sa propre taille des lettres, sa césure et ses finitions. Ce qu'une version précédente a gardé sur ces points pour un livre n'est plus utilisé : le livre suit désormais les réglages communs.
+
+| Un livre avec ses propres réglages | Le même panneau en thème sombre |
+| --- | --- |
+| ![Le panneau « Aa » : « Ce livre » est choisi, et la police de ce livre est Luciole](docs/images/reglages-ce-livre.png) | ![Le lecteur en thème sombre, un livre affiché en Luciole avec ses propres réglages](docs/images/sombre.png) |
+
+### Couleurs
+
+Six associations d'une couleur de page et d'une couleur de texte, sur la ligne **Couleurs** du panneau. Un clic sur une pastille ajoute l'association aux thèmes du lecteur de Zotero et l'applique à tout ce que le lecteur affiche, PDF compris ; la pastille de celle qui est en cours est encadrée. Les thèmes de Zotero, plus bas dans le panneau, permettent de revenir au blanc ou de retirer une association. L'infobulle d'une pastille donne son nom, d'où elle vient et son contraste.
 
 ![Le même passage sur sept fonds : le blanc de Zotero, puis Papier, Crème, Pêche, Gris, Nuit et Nuit chaude](docs/images/couleurs.png)
 
@@ -96,7 +124,7 @@ Six associations d'une couleur de page et d'une couleur de texte. Un clic ajoute
 | **Nuit** | `#121212` | `#E0E0E0` | 14,2 | Les repères de Material Design pour un thème sombre : un gris très foncé plutôt que du noir, et un texte blanc atténué. |
 | **Nuit chaude** | `#282828` | `#EBDBB2` | 10,7 | Les couleurs du thème sombre Gruvbox : fond gris-brun, texte crème. |
 
-Le contraste est celui des règles d'accessibilité du Web (WCAG) : de 1 pour deux couleurs identiques à 21 pour du noir sur blanc. L'infobulle de chaque pastille le rappelle.
+Le contraste est celui des règles d'accessibilité du Web (WCAG) : de 1 pour deux couleurs identiques à 21 pour du noir sur blanc.
 
 **Ce sont des thèmes de Zotero.** L'association choisie devient un thème du lecteur, comme ceux qu'on ajoute par le bouton « + » de Zotero. En conséquence :
 
@@ -145,7 +173,7 @@ Ces polices sont distribuées dans les fichiers publiés par leurs auteurs, sans
 
 ### Taille des lettres
 
-À taille de texte égale, les polices n'ont pas des lettres de même hauteur : un Garamond a des minuscules d'un cinquième plus petites que Literata. Avec « Égalisée », le réglage par défaut, chaque police choisie est affichée de façon que ses minuscules aient la même hauteur. On choisit alors une police pour son dessin, et la taille avec le zoom du lecteur. L'interligne, compté sur la taille du texte, ne change pas.
+À taille de texte égale, les polices n'ont pas des lettres de même hauteur : un Garamond a des minuscules d'un cinquième plus petites que Literata. Avec « Égalisée », le réglage par défaut, chaque police choisie est affichée de façon que ses minuscules aient la même hauteur. Ce réglage se trouve dans les paramètres de Zotero, page ZotEpub. On choisit alors une police pour son dessin, et la taille avec le zoom du lecteur. L'interligne, compté sur la taille du texte, ne change pas.
 
 | EB Garamond, taille naturelle | EB Garamond, taille égalisée |
 | --- | --- |
@@ -191,7 +219,7 @@ ZotEpub retrouve ces fichiers dans le livre et rend les polices à la page. Le f
 - **Livres à mise en page fixe.** C'est le seul changement que l'extension leur apporte : ils gardent la composition de leur éditeur, et les réglages de texte, de marges et de couleurs ne s'y appliquent pas. Le panneau « Aa » le dit, et indique combien de polices ont été rendues au livre.
 - **Livres à texte continu.** Zotero les affiche avec sa propre police tant que son interrupteur « Utiliser la police d'origine » est éteint : la réparation ne se voit qu'une fois cet interrupteur allumé. Une police choisie dans ZotEpub remplace celle du livre, comme pour tout livre.
 - **Polices absentes.** Une police que le livre déclare sans en contenir le fichier ne peut pas être rendue : son texte garde la police de remplacement.
-- **Couper la réparation.** Dans l'éditeur de configuration de Zotero (Paramètres → Avancées), mettre `extensions.zotero.epubLayout.repair` à `false`.
+- **Couper la réparation.** Dans les paramètres de Zotero, page ZotEpub, décocher « Rendre aux livres les polices que le lecteur ne trouve pas ». Les livres ouverts retrouvent aussitôt la police de remplacement.
 
 <img src="docs/images/reglages-fixe.png" width="330" alt="Le panneau « Aa » d'un livre à mise en page fixe : un message dit que les réglages ne s'y appliquent pas et que ZotEpub lui a rendu 2 polices">
 
@@ -220,7 +248,7 @@ Le préréglage « Livre » réunit ce que conseille *The Proportional Web* et q
 
 - **Police.** Elle s'applique au texte courant, y compris à une lettrine ou à un passage auxquels le livre donne une autre police. Un titre auquel le livre donne sa propre police la garde. Le code reste en chasse fixe, comme tout passage que le livre compose ainsi (dépêche, listing).
 - **Alignement.** Ce que le livre centre ou aligne à droite (épigraphes, signatures, ornements) n'est pas touché, ni les tableaux et les figures.
-- **Césure.** « Sans » est le réglage de césure de Zotero lui-même, que le bouton modifie : il vaut pour tous les livres, même depuis un livre qui a ses propres réglages, et aussi quand l'extension est désactivée. Les mots sont coupés selon la langue déclarée par le livre.
+- **Césure.** « Sans » est le réglage de césure de Zotero lui-même, que ce choix modifie : il reste en place quand l'extension est désactivée. Les mots sont coupés selon la langue déclarée par le livre.
 - **Réglages de Zotero remplacés.** Tant qu'un interligne est choisi ici, le curseur « Hauteur de ligne » de Zotero n'a plus d'effet ; tant qu'une police est choisie ici, l'interrupteur « Utiliser la police d'origine » non plus. Ils sont alors estompés dans le panneau.
 - **Largeur des lignes.** Elle est comptée en multiples de la taille du texte : elle suit donc le zoom du lecteur. Le nombre de caractères affiché est une estimation, mesurée sur de la prose française avec la police par défaut.
 - **Une colonne.** Sans largeur maximale, la page garde la « Largeur de page » réglée dans Zotero. Avec une largeur maximale, celle-ci la remplace.
@@ -269,7 +297,8 @@ Zotero masque les pages voisines en gardant l'espace entre colonnes plus large q
 | `books.js` | Les réglages propres à un livre et la façon dont ils sont gardés. Sans dépendance à Zotero. |
 | `files.js` | Les polices qu'un livre déclare dans ses pages : où trouver leurs fichiers dans le livre. Sans dépendance à Zotero. |
 | `colours.js` | Les six associations de couleurs, leur contraste et leur forme de thème de Zotero. Sans dépendance à Zotero. |
-| `plugin.js` | Application des règles aux livres ouverts et réglages dans le panneau « Aa ». |
+| `plugin.js` | Application des règles aux livres ouverts, réglages dans le panneau « Aa » et page des paramètres de Zotero. |
+| `pane.xhtml`, `pane.js` | La page ZotEpub des paramètres de Zotero : ce qu'elle contient, et le script qui la confie à `plugin.js`. |
 | `strings.js` | Textes de l'interface, en français et en anglais selon la langue de Zotero. |
 | `prefs.js` | Valeurs par défaut : celles de Zotero. |
 

@@ -1,0 +1,56 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The ZotEpub page of Zotero's settings window: the settings that are chosen
+     once, for every book. Those one changes while reading are in the reader's
+     appearance popup.
+
+     plugin.js registers this file with Zotero, which puts its content in the
+     settings window, where the elements of Zotero's own interface (XUL) and
+     the html: prefix are known. Nothing here is tied to a stored value by
+     Zotero itself: pane.js hands the page to plugin.js, whose pane() writes
+     the words and sees to the controls. It goes by three attributes:
+     data-zel-text names the words of an element, as a path into strings.js;
+     data-zel-tip those shown when it is pointed at; data-zel-setting, on a
+     group of radio buttons or on a check box, what it changes.
+
+     Radio buttons set side by side stand close together: each but the last
+     of its row is given a little room after its words, so that one sees at
+     a glance which button goes with which word. -->
+<vbox id="zotepub-pane">
+  <description data-zel-text="pane.intro"/>
+  <!-- How large a typeface chosen is drawn. -->
+  <groupbox aria-labelledby="zotepub-pane-size">
+    <label><html:h2 id="zotepub-pane-size" data-zel-text="size"/></label>
+    <radiogroup orient="horizontal" data-zel-setting="size" aria-labelledby="zotepub-pane-size" aria-describedby="zotepub-pane-size-help">
+      <radio value="even" data-zel-text="sizeChoices.even" data-zel-tip="sizeTips.even" style="margin-inline-end: 12px"/>
+      <radio value="natural" data-zel-text="sizeChoices.natural" data-zel-tip="sizeTips.natural"/>
+    </radiogroup>
+    <description id="zotepub-pane-size-help" data-zel-text="pane.sizeHelp"/>
+  </groupbox>
+  <!-- How words are cut at the end of a line. "none" is Zotero's own setting,
+       which plugin.js switches; the two others are the plugin's. -->
+  <groupbox aria-labelledby="zotepub-pane-hyphens">
+    <label><html:h2 id="zotepub-pane-hyphens" data-zel-text="hyphens"/></label>
+    <radiogroup orient="horizontal" data-zel-setting="hyphenation" aria-labelledby="zotepub-pane-hyphens" aria-describedby="zotepub-pane-hyphens-help">
+      <radio value="none" data-zel-text="hyphenChoices.none" data-zel-tip="hyphenTips.none" style="margin-inline-end: 12px"/>
+      <radio value="normal" data-zel-text="hyphenChoices.normal" data-zel-tip="hyphenTips.normal" style="margin-inline-end: 12px"/>
+      <radio value="limited" data-zel-text="hyphenChoices.limited" data-zel-tip="hyphenTips.limited"/>
+    </radiogroup>
+    <description id="zotepub-pane-hyphens-help" data-zel-text="pane.hyphensHelp"/>
+  </groupbox>
+  <!-- The finishing touches, each on or off by itself, with what it does. -->
+  <groupbox aria-labelledby="zotepub-pane-finish">
+    <label><html:h2 id="zotepub-pane-finish" data-zel-text="finish"/></label>
+    <checkbox data-zel-setting="headings" data-zel-text="finishChoices.headings" aria-describedby="zotepub-pane-headings-help" native="true"/>
+    <description id="zotepub-pane-headings-help" class="indented-pref" data-zel-text="finishTips.headings"/>
+    <checkbox data-zel-setting="figures" data-zel-text="finishChoices.figures" aria-describedby="zotepub-pane-figures-help" native="true"/>
+    <description id="zotepub-pane-figures-help" class="indented-pref" data-zel-text="finishTips.figures"/>
+    <checkbox data-zel-setting="rhythm" data-zel-text="finishChoices.rhythm" aria-describedby="zotepub-pane-rhythm-help" native="true"/>
+    <description id="zotepub-pane-rhythm-help" class="indented-pref" data-zel-text="finishTips.rhythm"/>
+  </groupbox>
+  <!-- The typefaces a book declares in its pages, which the reader does not find. -->
+  <groupbox aria-labelledby="zotepub-pane-repair">
+    <label><html:h2 id="zotepub-pane-repair" data-zel-text="pane.repairTitle"/></label>
+    <checkbox data-zel-setting="repair" data-zel-text="pane.repair" aria-describedby="zotepub-pane-repair-help" native="true"/>
+    <description id="zotepub-pane-repair-help" class="indented-pref" data-zel-text="pane.repairHelp"/>
+  </groupbox>
+</vbox>

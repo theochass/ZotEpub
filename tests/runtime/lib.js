@@ -220,28 +220,29 @@ const popupOf = async (reader, open = true) => {
 };
 // What the plugin adds to the popup, or null when it is not there.
 const groupOf = reader => reader._iframeWindow.document.getElementById("epub-layout-group");
-// The sliders of one of the tabs, as "position [what is written beside]".
-const rows = (reader, panel = "margins") => Object.fromEntries([...groupOf(reader).querySelectorAll(`.zel-panel[data-panel="${panel}"] .zel-row`)].map(row => {
+// The sliders, as "position [what is written beside]": the four of the margins, or, for "text", that of the line spacing.
+const rows = (reader, which = "margins") => Object.fromEntries([...groupOf(reader).querySelectorAll(which === "margins" ? ".zel-rows .zel-row" : ".zel-line.zel-row")].map(row => {
   let input = row.querySelector("input");
   return [row.dataset.setting, input.value + " [" + row.querySelector(".value").textContent + "]" + (input.disabled ? " off" : "")];
 }));
-// Which button of each choice is marked as in use.
-const active = reader => Object.fromEntries([...groupOf(reader).querySelectorAll(".zel-choice:not(.zel-toggles)")].map(row =>
+// Which button of each row of choices is marked as in use.
+const active = reader => Object.fromEntries([...groupOf(reader).querySelectorAll(".zel-choice")].map(row =>
   [row.dataset.setting, row.querySelector("button.active")?.dataset.value ?? null]));
-// Click one of the plugin's tabs, by its name: "margins", "text"…
-const showTab = async (reader, name) => {
-  groupOf(reader).querySelector(`.zel-tabs button[data-value="${name}"]`).click();
+// Whether something of the popup is shown: in the page, and with a height.
+const shown = node => !!node && !node.closest("[hidden]") && node.getBoundingClientRect().height > 0;
+// Whether the sliders of the margins are shown, under the button that shows them.
+const customShown = reader => shown(groupOf(reader).querySelector(".zel-rows"));
+// Show the sliders of the margins (or put them away), by their button, unless they are already so.
+const showCustom = async (reader, open = true) => {
+  let button = groupOf(reader).querySelector(".zel-more");
+  if ((button.getAttribute("aria-expanded") === "true") !== open) button.click();
   await sleep(150);
 };
-// A control can only be used once its tab is the one shown.
-const reveal = async (reader, node) => {
-  let panel = node.closest(".zel-panel");
-  if (panel?.hidden) await showTab(reader, panel.dataset.panel);
-};
 // Move a slider as the mouse does: the value changes while it is held, and is let go at the end.
+// A slider of the margins can only be moved once those are shown.
 const slide = async (reader, key, value, release = true) => {
   let input = reader._iframeWindow.document.getElementById("epub-layout-" + key);
-  await reveal(reader, input);
+  if (input.closest(".zel-rows")) await showCustom(reader);
   input.focus();
   input.value = String(value);
   input.dispatchEvent(new reader._iframeWindow.Event("input", { bubbles: true }));
@@ -253,10 +254,23 @@ const slide = async (reader, key, value, release = true) => {
 };
 // Click the button of a choice: the one that gives this value to this setting.
 const press = async (reader, setting, value) => {
-  let button = groupOf(reader).querySelector(`.zel-choice[data-setting="${setting}"] button[data-value="${value}"]`);
-  await reveal(reader, button);
-  button.click();
+  groupOf(reader).querySelector(`.zel-choice[data-setting="${setting}"] button[data-value="${value}"]`).click();
   await settle();
+};
+// Press a key in the reader's page, on whatever has the focus there. The reader listens for the Tab key and
+// the arrows, and moves the focus itself among what it has marked.
+const key = async (reader, name) => {
+  let page = reader._iframeWindow.document;
+  (page.activeElement || page.body).dispatchEvent(new reader._iframeWindow.KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+  await sleep(30);
+};
+// Which of the plugin's controls has the focus, said shortly: the setting and the value of a button, a pair
+// of colours, or the name of anything else; null when the focus is elsewhere.
+const focused = reader => {
+  let node = reader._iframeWindow.document.activeElement;
+  if (!node?.closest("#epub-layout-group")) return null;
+  let row = node.closest(".zel-choice");
+  return row ? row.dataset.setting + "=" + node.dataset.value : node.dataset.pair ? "pair=" + node.dataset.pair : node.id || node.className;
 };
 // The list of typefaces: what it offers, as headings ("# ...") and names, the one in use marked with a star.
 const fontList = reader => [...groupOf(reader).querySelectorAll(".zel-font-list > *")].map(node =>
@@ -266,7 +280,6 @@ const fontOption = (reader, value) => [...groupOf(reader).querySelectorAll(".zel
 // Open the list of typefaces (or close it), by its button, unless it is already so.
 const openFonts = async (reader, open = true) => {
   let button = groupOf(reader).querySelector(".zel-font-button");
-  await reveal(reader, button);
   if ((button.getAttribute("aria-expanded") === "true") !== open) button.click();
   await sleep(150);
 };
@@ -284,4 +297,26 @@ const searchFonts = async (reader, query) => {
   field.value = query;
   field.dispatchEvent(new reader._iframeWindow.Event("input", { bubbles: true }));
   await sleep(150);
+};
+
+// ---- The plugin's page in Zotero's settings ----
+// Zotero's settings window, when one is open.
+const settingsWindow = () => Services.wm.getMostRecentWindow("zotero:pref");
+// The plugin's page in it, by its outermost element; null while Zotero has not put it there.
+const paneOf = () => settingsWindow()?.document.getElementById("zotepub-pane") ?? null;
+// Wait for the page to be in the settings window and tied to the plugin; true when it is.
+const paneReady = () => until(() => !!paneOf() && Zotero.EpubLayout.panes.has(paneOf()), 15000);
+// What the page shows: the value of each group of radio buttons, and whether each box is checked.
+const paneShows = () => Object.fromEntries([...paneOf().querySelectorAll("[data-zel-setting]")].map(control =>
+  [control.getAttribute("data-zel-setting"), control.localName === "checkbox" ? control.checked : control.value]));
+// Use a control of the page as a click does: the radio button that gives a value, or a check box.
+const usePane = async (setting, value) => {
+  let control = paneOf().querySelector(`[data-zel-setting="${setting}"]`);
+  (control.localName === "checkbox" ? control : control.querySelector(`radio[value="${value}"]`)).click();
+  await settle();
+};
+// Close Zotero's settings window, and wait until it has gone.
+const closeSettings = async () => {
+  settingsWindow()?.close();
+  await until(() => !settingsWindow(), 5000);
 };

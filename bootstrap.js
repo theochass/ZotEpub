@@ -5,7 +5,9 @@
 // here but to load the other files, each of which defines one object, and to
 // hand those objects to the plugin proper (plugin.js), which is the only one
 // to touch Zotero. The values the settings start with are in prefs.js, which
-// Zotero reads without being asked.
+// Zotero reads without being asked. Two more files are Zotero's to load, when
+// its settings window shows the plugin's page: pane.xhtml and pane.js, which
+// plugin.js names to it.
 
 // The plugin while it runs; null before it starts, after it stops, and when
 // this version of Zotero cannot run it.
@@ -45,7 +47,9 @@ async function startup({ id, rootURI }) {
     return;
   }
   plugin.start();
-  // Within reach of Zotero's own console, and of the checks: to see what the plugin holds.
+  // Within reach of Zotero's own console and of the checks, to see what the
+  // plugin holds; and of the page of Zotero's settings, which hands itself
+  // to the plugin by this name (pane.js).
   Zotero.EpubLayout = plugin;
 }
 

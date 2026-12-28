@@ -23,8 +23,9 @@ import zipfile
 # The folder of the plugin: the one above scripts/.
 ROOT = Path(__file__).resolve().parents[1]
 # What Zotero runs, reads or shows: the code that bootstrap.js loads and
-# bootstrap.js itself, the stored defaults, the manifest and the icons it
-# names. The licence of the code is added in build().
+# bootstrap.js itself, the page of Zotero's settings and the few lines Zotero
+# runs beside it (pane.xhtml, pane.js), the stored defaults, the manifest and
+# the icons it names. The licence of the code is added in build().
 RUNTIME_FILES = (
     "books.js",
     "bootstrap.js",
@@ -35,6 +36,8 @@ RUNTIME_FILES = (
     "icons/icon-96.png",
     "layout.js",
     "manifest.json",
+    "pane.js",
+    "pane.xhtml",
     "plugin.js",
     "prefs.js",
     "strings.js",

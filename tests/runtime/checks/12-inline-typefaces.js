@@ -57,9 +57,8 @@ check("and with Zotero's choice the book's own typefaces are back", usedFaces(vi
 // Its controls are those of any book.
 await popupOf(reader);
 let group = groupOf(reader);
-let shown = node => !!node && node.getClientRects().length > 0;
-same("its popup has the controls, and no notice", [shown(group.querySelector(".zel-notice")), shown(group.querySelector(".zel-tabs")), [...group.querySelectorAll(".zel-panel")].filter(shown).length],
-  [false, true, 1]);
+same("its popup has the controls, and no notice", [shown(group.querySelector(".zel-notice")), shown(group.querySelector(".zel-scope")), [...group.querySelectorAll(".zel-body > .zel-line")].filter(shown).length],
+  [false, true, 7]);
 await popupOf(reader, false);
 await ownTypeface(reader, false);
 await sleep(1500);

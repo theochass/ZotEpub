@@ -1,4 +1,4 @@
-// The controls of the text tab: the list of typefaces, the line spacing, the alignment, the cutting of words, the presets.
+// The controls of the text: the list of typefaces, the line spacing, the alignment, the presets.
 errors();
 let reader = await openBook();
 let view = viewOf(reader);
@@ -11,7 +11,6 @@ let plain = "replaced-body p:not([class])";
 let readerWindow = reader._iframeWindow, readerDocument = readerWindow.document;
 await popupOf(reader);
 let group = groupOf(reader);
-await showTab(reader, "text");
 
 // ---- The list of typefaces ----
 let button = group.querySelector(".zel-font-button");
@@ -20,6 +19,14 @@ same("the typeface is Zotero's until one is chosen, and the list is closed", [bu
   [french ? "Par défaut" : "Default", "false", true]);
 await openFonts(reader);
 same("the button opens the list", [button.getAttribute("aria-expanded"), panel.hidden], ["true", false]);
+// The list takes the whole width of the popup, under the line of the typeface, and no more.
+let within = node => {
+  let style = readerWindow.getComputedStyle(group.parentNode), outer = group.parentNode.getBoundingClientRect(), box = node.getBoundingClientRect();
+  return [Math.round(box.left - outer.left - parseFloat(style.paddingLeft)), Math.round(outer.right - parseFloat(style.paddingRight) - box.right)];
+};
+same("under the line of the typeface, as wide as the popup allows", [within(panel), panel.getBoundingClientRect().top >= button.getBoundingClientRect().bottom, group.parentNode.scrollWidth <= group.parentNode.clientWidth],
+  [[0, 0], true, true]);
+check("its search field and its names are in the reader's round of the controls", group.querySelector(".zel-font-search").hasAttribute("data-tabstop") && group.querySelector(".zel-font-list").hasAttribute("data-tabstop"));
 let offered = fontList(reader);
 let headings = french
   ? ["# Fournies · avec empattements", "# Fournies · sans empattements", "# Fournies · lisibilité renforcée"]
@@ -83,7 +90,7 @@ await settle();
 same("the first line gives the typeface back to Zotero", [stored().font, button.querySelector(".name").textContent, measure(view).styled], ["", french ? "Par défaut" : "Default", false]);
 await openFonts(reader, false);
 same("the button closes the list", [button.getAttribute("aria-expanded"), panel.hidden], ["false", true]);
-check("and what is closed is out of the reader's round of the controls", group.querySelector(".zel-font-search").classList.contains("hidden") && group.querySelector(".zel-font-list").classList.contains("hidden"));
+check("and what is closed is out of the reader's round of the controls", !group.querySelector(".zel-font-search").hasAttribute("data-tabstop") && !group.querySelector(".zel-font-list").hasAttribute("data-tabstop"));
 
 // ---- The line spacing ----
 let written = number => number.toLocaleString(Zotero.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -102,21 +109,15 @@ await settle();
 check("it gives the line spacing back to Zotero", stored().leading === 0 && / \[Zotero\]$/.test(rows(reader, "text").leading) && resetButton.classList.contains("hidden")
   && opacity(".reflowable-appearance .row:has(#line-height)") === "1", rows(reader, "text"));
 
-// ---- The alignment and the cutting of words ----
+// ---- The alignment ----
 await press(reader, "align", "start");
 same("the alignment chosen is stored, used and marked", [stored().align, look(view, plain).align, active(reader).align], ["start", "start", "start"]);
+await press(reader, "align", "justify");
+same("justified, likewise", [stored().align, look(view, plain).align, active(reader).align], ["justify", "justify", "justify"]);
 await press(reader, "align", "book");
-await press(reader, "hyphenation", "limited");
-same("limited hyphenation is our setting", [stored().hyphens, Zotero.Prefs.get(HYPHENATE), look(view, plain).limit, active(reader).hyphenation], ["limited", true, "6 3", "limited"]);
-await press(reader, "hyphenation", "none");
-same("no hyphenation is Zotero's own, which the button sets", [Zotero.Prefs.get(HYPHENATE), look(view, plain).hyphens, active(reader).hyphenation], [false, "none", "none"]);
-Zotero.Prefs.set(HYPHENATE, true);
-await settle();
-same("that setting changed elsewhere shows in the open popup", active(reader).hyphenation, "limited");
-await press(reader, "hyphenation", "normal");
-same("normal hyphenation is Zotero's, cutting allowed", [stored().hyphens, Zotero.Prefs.get(HYPHENATE), look(view, plain).limit, look(view, plain).hyphens], ["normal", true, "auto", "auto"]);
+same("and the book's own comes back", [stored().align, active(reader).align], ["book", "book"]);
 
-// ---- The presets ----
+// ---- The presets, for all books ----
 same("with Zotero's values, the preset marked is Zotero's", active(reader).textPreset, "original");
 Zotero.Prefs.set(HYPHENATE, false);
 await press(reader, "paragraphs", "indented");
@@ -127,14 +128,20 @@ same("the recommended preset sets a typeface, a line spacing and limited hyphena
 same("it turns cutting on, which it needs", Zotero.Prefs.get(HYPHENATE), true);
 let advised = look(view, plain);
 same("the book shows it", [advised.font, advised.spacing, advised.limit, advised.align], ['"ZotEpub Literata", "Literata", serif', 1.4, "6 3", "justify"]);
-same("and it is marked, with what it sets", [active(reader).textPreset, active(reader).hyphenation, button.querySelector(".name").textContent, rows(reader, "text").leading],
-  ["recommended", "limited", "Literata", `140 [${written(1.4)}]`]);
+same("and it is marked, with what it sets", [active(reader).textPreset, button.querySelector(".name").textContent, rows(reader, "text").leading],
+  ["recommended", "Literata", `140 [${written(1.4)}]`]);
 same("it leaves the paragraphs and the margins alone", [active(reader).paragraphs, active(reader).preset], ["indented", "original"]);
-await press(reader, "hyphenation", "none");
-same("without cutting, it is no longer the recommended preset", active(reader).textPreset, null);
+// The cutting of words is chosen in Zotero's settings: the popup does not show it, and marks its presets without it.
+Zotero.Prefs.set(HYPHENATE, false);
+await store({ hyphens: "normal" });
+same("a preset is marked by what the popup shows: the cutting of words changed elsewhere leaves the mark", [look(view, plain).hyphens, active(reader).textPreset], ["none", "recommended"]);
+await slide(reader, "leading", 150);
+same("a line spacing of one's own unmarks it", active(reader).textPreset, null);
 await press(reader, "textPreset", "original");
 same("Zotero's preset gives the whole text back to Zotero, paragraphs included, and stores that", stored(), ORIGINAL);
-same("without touching Zotero's own setting for cutting", [Zotero.Prefs.get(HYPHENATE), active(reader).textPreset, active(reader).hyphenation], [false, "original", "none"]);
+same("without touching Zotero's own setting for cutting", [Zotero.Prefs.get(HYPHENATE), active(reader).textPreset], [false, "original"]);
+check("for all books, a preset says nothing of a single book", [...group.querySelectorAll('.zel-choice[data-setting="textPreset"] button')].every(button =>
+  button.title.length > 40 && !button.title.includes(french ? "Pour ce livre seul" : "For this book alone")));
 
 await popupOf(reader, false);
 await reset();

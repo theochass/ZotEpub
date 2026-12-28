@@ -20,18 +20,36 @@ const settle = async (turns = 30) => {
 };
 
 // Zotero: stored settings in a map, a log, and the themes of its reader, which are known a moment
-// after they are written only, as in Zotero itself.
+// after they are written only, as in Zotero itself. Whoever asked to be told of a stored setting is
+// told at the very moment it is written, as in Zotero too. The pages that plugins add to its
+// settings window are listed in panes, each named a moment after it was handed over, and what its
+// settings window was opened on in opened.
 function zotero() {
-  let prefs = new Map(), synced = new Map(), logged = [];
+  let prefs = new Map(), synced = new Map(), logged = [], observers = new Map(), panes = [], opened = [];
   return {
-    locale: "en-US", prefs, synced, logged,
+    locale: "en-US", prefs, synced, logged, panes, opened,
     logError: error => { logged.push(String(error?.message ?? error)); },
     Prefs: {
       get: name => prefs.get(name),
-      set: (name, value) => { prefs.set(name, value); },
-      registerObserver: () => Symbol("observer"),
-      unregisterObserver() {}
+      set: (name, value) => {
+        prefs.set(name, value);
+        for (let observer of [...observers.values()]) if (observer.name === name) observer.told();
+      },
+      registerObserver: (name, told) => {
+        let symbol = Symbol("observer");
+        observers.set(symbol, { name, told });
+        return symbol;
+      },
+      unregisterObserver: symbol => { observers.delete(symbol); }
     },
+    PreferencePanes: {
+      register: async options => {
+        await tick();
+        panes.push(options);
+        return "pane-" + panes.length;
+      }
+    },
+    Utilities: { Internal: { openPreferences: id => { opened.push(id); } } },
     // A pause ends at the next turn; the long one that guards a typeface on its way never ends here.
     Promise: { delay: milliseconds => milliseconds >= 5000 ? new Promise(() => {}) : tick() },
     Reader: { _readers: [], registerEventListener() {}, unregisterEventListener() {} },
@@ -59,9 +77,10 @@ function platform(services = {}) {
   };
 }
 
-// The plugin, running, with the Zotero it was handed.
-function make({ services } = {}) {
+// The plugin, running, with the Zotero it was handed, which speaks English unless another language is asked for.
+function make({ services, locale = "en-US" } = {}) {
   let Zotero = zotero();
+  Zotero.locale = locale;
   let plugin = new Plugin({
     Zotero, Components: platform(services), ChromeUtils: {}, pluginID: "plugin@test", rootURI: "file:///plugin/",
     layout: Layout, books: Books, files: Files, colours: Colours, strings: Strings
@@ -148,6 +167,47 @@ function follow(plugin, reader) {
   plugin.attach(reader);
   delete plugin.watch;
   return plugin.states.get(reader._iframeWindow);
+}
+
+// One control of Zotero's settings window, or what holds some: a group of radio buttons has a
+// value, a check box is checked or not, and each counts how often either was written.
+function paneControl(localName, attributes = {}, parent = null) {
+  let node = element(localName), held = { value: "", checked: false };
+  Object.assign(node, { localName, parentElement: parent, written: 0 });
+  for (let name of Object.keys(held)) {
+    Object.defineProperty(node, name, { get: () => held[name], set: next => { held[name] = next; node.written++; } });
+  }
+  for (let [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  node.closest = selector => selector === "[data-zel-setting]" && node.hasAttribute("data-zel-setting") ? node : parent?.closest(selector) ?? null;
+  return node;
+}
+
+// The plugin's page in Zotero's settings window, cut down to one control of each kind that
+// pane.xhtml holds. use() does what Zotero's controls do when used: the value changes first, then
+// an event named "command" goes up to the page from the control that was clicked. send() is
+// Zotero telling the page of something, as when its window closes.
+function settingsPage() {
+  let listeners = new Map(), tied = 0;
+  let root = paneControl("vbox");
+  let intro = paneControl("description", { "data-zel-text": "pane.intro" }, root);
+  let size = paneControl("radiogroup", { "data-zel-setting": "size" }, root);
+  let natural = paneControl("radio", { "data-zel-text": "sizeChoices.natural", "data-zel-tip": "sizeTips.natural" }, size);
+  let hyphenation = paneControl("radiogroup", { "data-zel-setting": "hyphenation" }, root);
+  let limited = paneControl("radio", { "data-zel-text": "hyphenChoices.limited" }, hyphenation);
+  let boxes = Object.fromEntries(["headings", "figures", "rhythm", "repair"].map(name =>
+    [name, paneControl("checkbox", { "data-zel-setting": name, "data-zel-text": name === "repair" ? "pane.repair" : "finishChoices." + name }, root)]));
+  let unknown = paneControl("description", { "data-zel-text": "pane.nothing.here" }, root);
+  let nodes = [intro, size, natural, hyphenation, limited, ...Object.values(boxes), unknown];
+  root.querySelectorAll = selector => nodes.filter(node => node.hasAttribute(selector.match(/^\[([a-z-]+)\]$/)[1]));
+  root.addEventListener = (type, listener) => {
+    tied++;
+    listeners.set(type, listener);
+  };
+  let use = (control, change, clicked = control) => {
+    Object.assign(control, change);
+    listeners.get("command")({ target: clicked });
+  };
+  return { root, intro, size, natural, hyphenation, limited, boxes, unknown, use, send: type => listeners.get(type)?.({ target: root }), tied: () => tied };
 }
 
 // Count the calls of one of the plugin's methods from here on.
@@ -544,6 +604,308 @@ test("the value a slider was left at is stored when its popup goes before the sl
   plugin.set({ side: 200 }, { save: false, state });
   plugin.forget(state);
   assert.equal(Zotero.prefs.get("epubLayout.side"), 200);
+});
+
+test("a book with settings of its own takes five of them from all books, whatever an earlier version stored for it", () => {
+  let { plugin, Zotero } = make();
+  Zotero.Items.get = () => ({ libraryID: 1, key: "BOOK0001" });
+  // As version 0.5 wrote it: every setting, for each book.
+  let earlier = Layout.normalize({ font: "Charter", leading: 150, side: 80, align: "justify", hyphens: "limited", size: "natural", headings: "balanced", figures: "oldstyle", rhythm: "lines" });
+  let line = JSON.stringify({ "1/BOOK0001": { on: true, at: 5, s: earlier } });
+  Zotero.prefs.set("epubLayout.books", line);
+  Zotero.prefs.set("epubLayout.font", "Georgia");
+  Zotero.prefs.set("epubLayout.figures", "oldstyle");
+  plugin.start();
+  let state = follow(plugin, bookReader([bookView(bookPage())]));
+  assert.equal(plugin.scope(state), "book");
+  // The book keeps what a book can have of its own, and nothing else.
+  assert.deepEqual(plugin.own(state).settings, Layout.own(earlier));
+  // In effect: its own typeface, line spacing, alignment and margins, and the five others as all books have them.
+  let used = plugin.settingsOf(state);
+  assert.deepEqual([used.font, used.leading, used.side, used.align], ["Charter", 150, 80, "justify"]);
+  assert.deepEqual(Layout.shared(used), { hyphens: "normal", size: "even", headings: "book", figures: "oldstyle", rhythm: "book" });
+  // The rules a page is given are those of the two together.
+  assert.equal(plugin.rules(used).css, Layout.css({ ...earlier, hyphens: "normal", size: "even", headings: "book", rhythm: "book" }));
+  // One of the five changed from the popup of that book: it is changed for all books, and the book's line stays as it was.
+  plugin.set({ rhythm: "lines" }, { state });
+  assert.equal(Zotero.prefs.get("epubLayout.rhythm"), "lines");
+  assert.equal(plugin.settings.rhythm, "lines");
+  assert.equal(plugin.settingsOf(state).rhythm, "lines");
+  plugin.saveBooks();
+  plugin.keep();
+  assert.equal(Zotero.prefs.get("epubLayout.books"), line);
+  assert.equal(plugin.books.get("1/BOOK0001").at, 5);
+  // Something of the book's own changed: its line is written anew, without the five, and all books keep theirs.
+  plugin.set({ leading: 160 }, { state });
+  let stored = JSON.parse(Zotero.prefs.get("epubLayout.books"))["1/BOOK0001"];
+  assert.deepEqual(stored.s, { ...Layout.own(earlier), leading: 160 });
+  assert.ok(stored.at > 5);
+  assert.equal(Zotero.prefs.get("epubLayout.leading"), 0);
+  assert.equal(plugin.settings.leading, 0);
+  // A line that cannot be read, or that holds anything but books, is no cause for an error.
+  for (let broken of ["{", "[]", "3", JSON.stringify({ "1/BOOK0001": { s: { size: {}, leading: "tall", font: 7 } }, nothing: 1 })]) {
+    Zotero.Prefs.set("epubLayout.books", broken);
+    assert.equal(typeof plugin.settingsOf(state).leading, "number");
+    assert.deepEqual(Layout.shared(plugin.settingsOf(state)), Layout.shared(plugin.settings));
+  }
+  assert.equal(Zotero.logged.length, 0);
+  plugin.stop();
+});
+
+test("a text preset sets everything for all books, and for one book only what that book has of its own", () => {
+  let { plugin, Zotero } = make();
+  Zotero.Items.get = () => ({ libraryID: 1, key: "BOOK0001" });
+  plugin.start();
+  let state = follow(plugin, bookReader([bookView(bookPage())]));
+  // For all books: the page as a book is set, down to the cutting of words and the finishing touches.
+  plugin.setTextPreset("book", state);
+  assert.deepEqual(plugin.settings, Layout.normalize(Layout.TEXT_PRESETS.book));
+  assert.equal(Zotero.prefs.get("reader.ebookHyphenate"), true);
+  assert.equal(Zotero.prefs.get("epubLayout.rhythm"), "lines");
+  assert.equal(plugin.textPreset(state), "book");
+  // The book is given settings of its own, which start as those it had.
+  plugin.setScope(state, "book");
+  assert.deepEqual(plugin.own(state).settings, Layout.own(plugin.settings));
+  assert.equal(plugin.textPreset(state), "book");
+  // Zotero's own text, for this book alone: its typeface, line spacing, alignment and paragraphs go back...
+  plugin.setTextPreset("original", state);
+  assert.equal(plugin.textPreset(state), "original");
+  assert.deepEqual(plugin.own(state).settings, Layout.own(Layout.normalize(Layout.ORIGINAL)));
+  // ...and nothing that all books share has moved: neither their typeface nor the five settings of them all.
+  assert.deepEqual(plugin.settings, Layout.normalize(Layout.TEXT_PRESETS.book));
+  assert.equal(Zotero.prefs.get("epubLayout.font"), "bundled:literata");
+  assert.deepEqual(plugin.settingsOf(state), { ...Layout.normalize(Layout.ORIGINAL), ...Layout.shared(plugin.settings) });
+  assert.deepEqual(JSON.parse(Zotero.prefs.get("epubLayout.books"))["1/BOOK0001"].s, Layout.own(Layout.normalize(Layout.ORIGINAL)));
+  // Words are still cut: the preset of one book does not reach Zotero's own setting either.
+  Zotero.Prefs.set("reader.ebookHyphenate", false);
+  plugin.setTextPreset("book", state);
+  assert.equal(Zotero.prefs.get("reader.ebookHyphenate"), false);
+  assert.equal(plugin.textPreset(state), "book");
+  // Which preset is marked goes by what the popup shows: the finishing touches, changed in Zotero's
+  // settings, do not unmark it, for this book or for the others.
+  plugin.setScope(state, "all");
+  plugin.set({ figures: "book", rhythm: "book", size: "natural" });
+  assert.equal(plugin.textPreset(state), "book");
+  assert.equal(plugin.textPreset(), "book");
+  plugin.set({ paragraphs: "spaced" }, { state });
+  assert.equal(plugin.textPreset(state), null);
+  // For all books again, a preset sets what it always set: the finishing touches come back.
+  plugin.setTextPreset("book", state);
+  assert.deepEqual([plugin.settings.figures, plugin.settings.rhythm, plugin.settings.hyphens], ["oldstyle", "lines", "limited"]);
+  assert.equal(Zotero.prefs.get("reader.ebookHyphenate"), true);
+  // The size of the letters is no part of a preset: it stays as it was chosen.
+  assert.equal(plugin.settings.size, "natural");
+  assert.equal(plugin.setTextPreset("unheard-of", state), undefined);
+  assert.equal(Zotero.logged.length, 0);
+  plugin.stop();
+});
+
+test("the sliders of the margins are shown or put away in every reader, and that is remembered", () => {
+  let { plugin, Zotero } = make();
+  plugin.start();
+  assert.equal(plugin.custom, false);
+  let applied = counted(plugin, "applyAll");
+  plugin.showCustom(true);
+  assert.equal(plugin.custom, true);
+  assert.equal(Zotero.prefs.get("epubLayout.customMargins"), true);
+  assert.equal(applied(), 1);
+  // Asked for again: nothing to do.
+  plugin.showCustom(true);
+  assert.equal(applied(), 1);
+  // Changed elsewhere, as by a sync of settings: the readers follow.
+  Zotero.Prefs.set("epubLayout.customMargins", false);
+  assert.equal(plugin.custom, false);
+  assert.equal(applied(), 2);
+  plugin.showCustom(true);
+  plugin.stop();
+  // The next time the plugin starts, they are as they were left.
+  plugin.custom = false;
+  plugin.start();
+  assert.equal(plugin.custom, true);
+  plugin.stop();
+  // The popup has no tabs any more, and nothing is kept of the one that was shown.
+  assert.equal(Plugin.TABS, undefined);
+  assert.equal(plugin.showTab, undefined);
+  assert.equal(Zotero.prefs.has("epubLayout.tab"), false);
+});
+
+// ---- The page of Zotero's settings ----
+
+test("the plugin's page is added to Zotero's settings when it starts, and can be opened once Zotero has named it", async () => {
+  let { plugin, Zotero } = make();
+  plugin.start();
+  // Zotero has not answered yet: there is nothing to open.
+  assert.equal(plugin.reachable(), false);
+  assert.equal(plugin.openSettings(), false);
+  await settle(5);
+  assert.deepEqual(Zotero.panes, [{ pluginID: "plugin@test", src: "file:///plugin/pane.xhtml", label: "ZotEpub", scripts: ["file:///plugin/pane.js"] }]);
+  assert.equal(plugin.reachable(), true);
+  assert.equal(plugin.openSettings(), true);
+  assert.deepEqual(Zotero.opened, ["pane-1"]);
+  assert.equal(Zotero.logged.length, 0);
+  // Once stopped, the plugin no longer has a page: Zotero took it away.
+  plugin.stop();
+  assert.equal(plugin.reachable(), false);
+  assert.equal(plugin.openSettings(), false);
+  assert.deepEqual(Zotero.opened, ["pane-1"]);
+});
+
+test("a Zotero that takes no page from plugins, or cannot open its settings on one, is named once, and the plugin runs", async () => {
+  // No pages for plugins: said once, and no link.
+  let { plugin, Zotero } = make();
+  delete Zotero.PreferencePanes;
+  plugin.start();
+  await settle(5);
+  assert.equal(Zotero.logged.length, 1);
+  assert.match(Zotero.logged[0], /Zotero\.PreferencePanes\.register/);
+  assert.equal(plugin.reachable(), false);
+  assert.equal(plugin.running, true);
+  plugin.stop();
+  // No way of opening the window on a page: the page is added all the same, and the popup has no link to it.
+  ({ plugin, Zotero } = make());
+  delete Zotero.Utilities.Internal.openPreferences;
+  plugin.start();
+  await settle(5);
+  assert.equal(Zotero.panes.length, 1);
+  assert.equal(plugin.paneID, "pane-1");
+  assert.equal(Zotero.logged.length, 1);
+  assert.match(Zotero.logged[0], /Zotero\.Utilities\.Internal\.openPreferences/);
+  assert.equal(plugin.reachable(), false);
+  assert.equal(plugin.openSettings(), false);
+  plugin.stop();
+  // A plugin that stops before Zotero has answered keeps no name of a page that Zotero took away.
+  ({ plugin, Zotero } = make());
+  plugin.start();
+  plugin.stop();
+  await settle(5);
+  assert.equal(plugin.paneID, null);
+  assert.equal(Zotero.logged.length, 0);
+  // A page that Zotero refuses is logged, and nothing else fails.
+  ({ plugin, Zotero } = make());
+  Zotero.PreferencePanes.register = () => { throw new Error("refused"); };
+  plugin.start();
+  await settle(5);
+  assert.deepEqual(Zotero.logged, ["refused"]);
+  assert.equal(plugin.reachable(), false);
+  plugin.stop();
+});
+
+test("the settings page shows what is stored, changes it for every book at once, and follows what is changed elsewhere", () => {
+  let { plugin, Zotero } = make();
+  Zotero.prefs.set("epubLayout.size", "natural");
+  Zotero.prefs.set("epubLayout.figures", "oldstyle");
+  Zotero.prefs.set("epubLayout.hyphens", "limited");
+  Zotero.prefs.set("reader.ebookHyphenate", false);
+  Zotero.Items.get = () => ({ libraryID: 1, key: "BOOK0001" });
+  plugin.start();
+  // A book is open, with settings of its own.
+  let page = bookPage({ parts: [part()] });
+  let state = follow(plugin, bookReader([bookView(page)]));
+  plugin.setScope(state, "book");
+  let shown = settingsPage();
+  plugin.pane(shown.root);
+  // The words are those of Zotero's language: a label for the controls, text for the rest.
+  assert.equal(shown.intro.textContent, Strings.en.pane.intro);
+  assert.equal(shown.natural.getAttribute("label"), Strings.en.sizeChoices.natural);
+  assert.equal(shown.natural.getAttribute("tooltiptext"), Strings.en.sizeTips.natural);
+  assert.equal(shown.boxes.headings.getAttribute("label"), Strings.en.finishChoices.headings);
+  assert.equal(shown.boxes.repair.getAttribute("label"), Strings.en.pane.repair);
+  // Words that are not found leave the element as it was.
+  assert.equal(shown.unknown.textContent, "");
+  // What is stored shows: words are not cut at all, which is Zotero's own setting.
+  assert.deepEqual([shown.size.value, shown.hyphenation.value], ["natural", "none"]);
+  assert.deepEqual(Object.values(shown.boxes).map(box => box.checked), [false, true, false, true]);
+  // Each control used changes its setting for every book, the one with settings of its own included.
+  shown.use(shown.size, { value: "even" }, shown.natural);
+  assert.equal(Zotero.prefs.get("epubLayout.size"), "even");
+  assert.equal(plugin.settingsOf(state).size, "even");
+  shown.use(shown.hyphenation, { value: "limited" }, shown.limited);
+  assert.equal(Zotero.prefs.get("reader.ebookHyphenate"), true);
+  assert.equal(plugin.settingsOf(state).hyphens, "limited");
+  shown.use(shown.hyphenation, { value: "normal" });
+  assert.equal(Zotero.prefs.get("epubLayout.hyphens"), "normal");
+  shown.use(shown.hyphenation, { value: "none" });
+  assert.deepEqual([Zotero.prefs.get("reader.ebookHyphenate"), Zotero.prefs.get("epubLayout.hyphens")], [false, "normal"]);
+  shown.use(shown.boxes.rhythm, { checked: true });
+  assert.equal(Zotero.prefs.get("epubLayout.rhythm"), "lines");
+  assert.equal(plugin.settingsOf(state).rhythm, "lines");
+  // The open book has the rule at once.
+  assert.equal(page.rules(), plugin.rules(plugin.settingsOf(state)).css);
+  assert.ok(page.rules().length > 0);
+  shown.use(shown.boxes.figures, { checked: false });
+  assert.equal(Zotero.prefs.get("epubLayout.figures"), "book");
+  // None of that is the book's own: its line holds what it held.
+  assert.deepEqual(Object.keys(JSON.parse(Zotero.prefs.get("epubLayout.books"))["1/BOOK0001"].s), Object.keys(Layout.own(plugin.settings)));
+  // The repair is switched off for good, and for the open books at once.
+  shown.use(shown.boxes.repair, { checked: false });
+  assert.equal(Zotero.prefs.get("epubLayout.repair"), false);
+  assert.equal(plugin.mending, false);
+  // Changed elsewhere, in the configuration editor or by a sync of settings: the page follows.
+  Zotero.Prefs.set("epubLayout.headings", "balanced");
+  assert.equal(shown.boxes.headings.checked, true);
+  Zotero.Prefs.set("reader.ebookHyphenate", true);
+  assert.equal(shown.hyphenation.value, "normal");
+  Zotero.Prefs.set("epubLayout.repair", true);
+  assert.equal(shown.boxes.repair.checked, true);
+  // Changed in the popup of a reader, by a preset for all books.
+  plugin.setScope(state, "all");
+  plugin.setTextPreset("book", state);
+  assert.equal(shown.hyphenation.value, "limited");
+  assert.deepEqual(Object.values(shown.boxes).map(box => box.checked), [true, true, true, true]);
+  // Nothing is written to a control that shows the right value already.
+  let written = [shown.size, shown.hyphenation, ...Object.values(shown.boxes)].map(control => control.written);
+  plugin.applyAll();
+  plugin.set({ leading: 150 });
+  assert.deepEqual([shown.size, shown.hyphenation, ...Object.values(shown.boxes)].map(control => control.written), written);
+  // The same page handed over twice is tied once.
+  let tied = shown.tied();
+  plugin.pane(shown.root);
+  assert.equal(shown.tied(), tied);
+  assert.equal(plugin.panes.size, 1);
+  // A click that lands on no control changes nothing.
+  shown.use(shown.intro, {});
+  assert.equal(Zotero.logged.length, 0);
+  // Its window closes: Zotero tells the page, which is no longer kept up to date.
+  shown.send("unload");
+  assert.equal(plugin.panes.size, 0);
+  plugin.set({ size: "natural" });
+  assert.equal(shown.size.value, "even");
+  // A window that went without a word: its page is let go at the next change, and so is one that fails.
+  let gone = settingsPage(), failing = settingsPage();
+  plugin.pane(gone.root);
+  plugin.pane(failing.root);
+  gone.root.dead = true;
+  failing.root.querySelectorAll = () => { throw new Error("no such page"); };
+  plugin.set({ size: "even" });
+  assert.equal(plugin.panes.size, 0);
+  assert.deepEqual(Zotero.logged, ["no such page"]);
+  // Once the plugin has stopped, a page still open changes nothing, and a new one is not taken up.
+  let late = settingsPage();
+  plugin.pane(late.root);
+  plugin.stop();
+  assert.equal(plugin.panes.size, 0);
+  late.use(late.size, { value: "natural" });
+  assert.equal(Zotero.prefs.get("epubLayout.size"), "even");
+  plugin.pane(settingsPage().root);
+  assert.equal(plugin.panes.size, 0);
+});
+
+test("on the settings page, a French paragraph keeps its quotation marks and its colons with their words", () => {
+  let { plugin } = make({ locale: "fr-FR" });
+  plugin.start();
+  let shown = settingsPage();
+  plugin.pane(shown.root);
+  // The words are those of strings.js, where every space is a plain one...
+  assert.ok(Strings.fr.pane.intro.includes("« Aa »"));
+  assert.equal(/\u00a0/.test(JSON.stringify(Strings)), false);
+  // ...and in the paragraph no line can be broken between a quotation mark and its word.
+  assert.equal(shown.intro.textContent, Strings.fr.pane.intro.replace("« Aa »", "«\u00a0Aa\u00a0»"));
+  assert.equal(/« | [»:;?!]/.test(shown.intro.textContent), false);
+  // The name of a control and what is said when it is pointed at stay as they are written.
+  assert.equal(shown.boxes.repair.getAttribute("label"), Strings.fr.pane.repair);
+  assert.equal(shown.natural.getAttribute("tooltiptext"), Strings.fr.sizeTips.natural);
+  assert.ok(Strings.fr.sizeTips.natural.includes(" : "));
+  plugin.stop();
 });
 
 test("a file of the plugin that cannot be read to its end is closed all the same", async () => {

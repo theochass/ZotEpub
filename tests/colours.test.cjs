@@ -107,6 +107,6 @@ test("every pair has a name and a few words in both languages", () => {
     }
     assert.deepEqual(Object.keys(text.colours), Colours.PAIRS.map(pair => pair.name));
     assert.match(text.colourContrast, /\{n\}/);
-    assert.ok(text.coloursLabel && text.coloursNote && text.tabs.colours);
+    assert.ok(text.coloursLabel && text.coloursNote);
   }
 });

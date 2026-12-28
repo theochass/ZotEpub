@@ -9,18 +9,18 @@
 // {n}, {name} and {what} are filled in by plugin.js when the words are shown.
 var EpubLayoutStrings = {
   en: {
-    tabs: { text: "Text", margins: "Margins", colours: "Colours" },
-    tabsLabel: "ZotEpub settings",
     scope: "Settings for",
     scopes: { all: "All books", book: "This book" },
     scopeTips: {
       all: "The settings every book shares",
-      book: "Settings of its own for this book, kept with it. Going back to “All books” keeps them aside."
+      book: "A typeface, a line spacing, an alignment, paragraphs and margins of its own for this book, kept with it. Going back to “All books” keeps them aside."
     },
 
-    presetsLabel: "Presets",
+    margins: "Margins",
     presets: { original: "Zotero", airy: "Airy", wide: "Wide" },
     presetTips: { original: "Zotero's own margins", airy: "Wider margins and shorter lines", wide: "Wide margins and short lines" },
+    custom: "Custom",
+    customTip: "The margins, the space between columns and the width of the lines, one by one",
     side: "Side margins",
     block: "Top and bottom margins",
     gap: "Space between columns",
@@ -32,12 +32,14 @@ var EpubLayoutStrings = {
     onlyPaged: "Used when the book is read page by page",
     onlyColumns: "Used when the book is shown in two columns",
 
+    preset: "Preset",
     textPresets: { original: "Zotero", recommended: "Recommended", book: "Book" },
     textPresetTips: {
       original: "The text as Zotero shows it: its own typeface, line spacing, alignment, hyphenation and paragraphs, and no finishing touch",
       recommended: "Literata, a line spacing of 1.4, and fewer hyphens: what typographers advise for long reading on a screen",
       book: "The text set as in a printed book: Literata, justified, few hyphens, paragraphs indented with no space between them, a line spacing of 1.35, and the three finishing touches"
     },
+    presetOwn: "For this book alone, a preset leaves hyphenation and the finishing touches as all books have them.",
     font: "Typeface",
     fontDefault: "Default",
     fontDefaultTip: "The book's typeface, or the one chosen in Zotero's settings",
@@ -68,7 +70,6 @@ var EpubLayoutStrings = {
       even: "Every typeface is drawn with small letters of the same height: choosing another does not change how large the text looks",
       natural: "Each typeface keeps its own size: some look smaller than others"
     },
-    sizeNoFont: "Used once a typeface is chosen",
     leading: "Line spacing",
     leadingTip: "In multiples of the text size. Typographers advise 1.2 to 1.5 for running text.",
     leadingZotero: "Zotero",
@@ -93,12 +94,12 @@ var EpubLayoutStrings = {
     finish: "Finishing touches",
     finishChoices: { headings: "Headings", figures: "Figures", rhythm: "Rhythm" },
     finishTips: {
-      headings: "The lines of a heading are given like lengths, with no word left alone on the last one, and no word of a heading is cut",
-      figures: "Old-style figures, which rise and fall like small letters and blend into the text, where the typeface has them",
-      rhythm: "Spaces are a whole number of lines: one line between spaced paragraphs and around a quotation, a list, a table or a figure; two lines before a heading within the text, one after"
+      headings: "The lines of a heading are given like lengths, with no word left alone on the last one, and no word of a heading is cut.",
+      figures: "Old-style figures, which rise and fall like small letters and blend into the text, where the typeface has them. Tables keep figures that line up.",
+      rhythm: "Spaces are a whole number of lines: one line between spaced paragraphs and around a quotation, a list, a table or a figure; two lines before a heading within the text, one after."
     },
 
-    coloursLabel: "Page and text",
+    coloursLabel: "Colours",
     colours: { paper: "Paper", cream: "Cream", peach: "Peach", grey: "Grey", night: "Night", warmNight: "Warm night" },
     colourTips: {
       paper: "A warm off-white with text that is nearly black: less glare than pure white, as readability guides advise (British Dyslexia Association).",
@@ -117,27 +118,43 @@ var EpubLayoutStrings = {
       many: "ZotEpub gave it back {n} typefaces that Zotero's reader could not find."
     },
 
+    // The way to the page of Zotero's settings, at the foot of the controls.
+    more: "More settings…",
+    moreTip: "Letter size, hyphenation, finishing touches and the typefaces of books: in Zotero's settings, for all books",
+    // That page: what it says above its controls, and under each of them.
+    pane: {
+      intro: "These settings are the same for all books. Those one changes while reading (typeface, line spacing, alignment, paragraphs, margins and colours) are in the “Aa” panel of the reader.",
+      sizeHelp: "“Even”: every typeface is drawn with small letters of the same height, so that choosing another does not change how large the text looks. “Natural”: each typeface keeps its own size. This has no effect until a typeface is chosen in the reader's panel.",
+      hyphensHelp: "How words are cut at the end of a line. “Off”: not at all; this is Zotero's own setting. “Normal”: as Zotero does. “Limited”: no word shorter than six letters is cut, and at least three letters stay on each side of the cut.",
+      repairTitle: "Typefaces of books",
+      repair: "Give books back the typefaces that the reader does not find",
+      repairHelp: "Some books declare their typefaces in each of their pages: Zotero's reader then does not find their files, and draws the text with a substitute. ZotEpub finds those files in the book and gives the typefaces back to the page. The EPUB file is not changed."
+    },
+
     // For Zotero's log, not for the interface: what a reader lacks that the
     // plugin goes on without, a reader left alone after the same error came
-    // again and again, and themes that Zotero keeps in a form not known here.
+    // again and again, themes that Zotero keeps in a form not known here,
+    // and a Zotero that gives no way to its settings window.
     unsupported: "ZotEpub cannot work with this version of Zotero: its reader lacks {what}.",
     lacking: "ZotEpub: the reader of this version of Zotero lacks {what}. What depends on it is left out for this book.",
     leftAlone: "ZotEpub: the same error came {n} times from a reader. Its book is left as it is until it is opened again.",
-    themesUnknown: "ZotEpub: Zotero's reader keeps its themes in a form that this version does not know. Nothing was added to them."
+    themesUnknown: "ZotEpub: Zotero's reader keeps its themes in a form that this version does not know. Nothing was added to them.",
+    noPane: "ZotEpub: this version of Zotero lacks {what}. Letter size, hyphenation, finishing touches and the repair of typefaces can only be changed in Zotero's configuration editor.",
+    noLink: "ZotEpub: this version of Zotero lacks {what}. The reader's popup has no link to the plugin's page of Zotero's settings; the page itself is there."
   },
   fr: {
-    tabs: { text: "Texte", margins: "Marges", colours: "Couleurs" },
-    tabsLabel: "Réglages de ZotEpub",
     scope: "Réglages pour",
     scopes: { all: "Tous les livres", book: "Ce livre" },
     scopeTips: {
       all: "Les réglages communs à tous les livres",
-      book: "Des réglages propres à ce livre, gardés avec lui. Revenir à « Tous les livres » les met de côté."
+      book: "Une police, un interligne, un alignement, des paragraphes et des marges propres à ce livre, gardés avec lui. Revenir à « Tous les livres » les met de côté."
     },
 
-    presetsLabel: "Préréglages",
+    margins: "Marges",
     presets: { original: "Zotero", airy: "Aéré", wide: "Large" },
     presetTips: { original: "Les marges d'origine de Zotero", airy: "Marges plus larges et lignes plus courtes", wide: "Grandes marges et lignes courtes" },
+    custom: "Sur mesure",
+    customTip: "Les marges, l'espace entre les colonnes et la largeur des lignes, une à une",
     side: "Marges latérales",
     block: "Marges haut et bas",
     gap: "Espace entre les colonnes",
@@ -149,12 +166,14 @@ var EpubLayoutStrings = {
     onlyPaged: "Sert quand le livre est lu page par page",
     onlyColumns: "Sert quand le livre est affiché sur deux colonnes",
 
+    preset: "Préréglage",
     textPresets: { original: "Zotero", recommended: "Conseillé", book: "Livre" },
     textPresetTips: {
       original: "Le texte tel que Zotero le présente : sa police, son interligne, son alignement, sa césure et ses paragraphes, sans aucune finition",
       recommended: "Literata, un interligne de 1,4 et des césures plus rares : ce que les typographes conseillent pour une lecture longue à l'écran",
       book: "Le texte composé comme dans un livre imprimé : Literata, justifié, césures rares, paragraphes en retrait et sans espace, interligne de 1,35, et les trois finitions"
     },
+    presetOwn: "Pour ce livre seul, un préréglage laisse la césure et les finitions telles que tous les livres les ont.",
     font: "Police",
     fontDefault: "Par défaut",
     fontDefaultTip: "La police du livre, ou celle choisie dans les réglages de Zotero",
@@ -185,7 +204,6 @@ var EpubLayoutStrings = {
       even: "Toutes les polices sont affichées avec la même hauteur de minuscules : changer de police ne change pas la taille apparente du texte",
       natural: "Chaque police garde sa taille propre : certaines paraissent plus petites que d'autres"
     },
-    sizeNoFont: "Sert dès qu'une police est choisie",
     leading: "Interligne",
     leadingTip: "En multiples de la taille du texte. Les typographes conseillent 1,2 à 1,5 pour le texte courant.",
     leadingZotero: "Zotero",
@@ -210,12 +228,12 @@ var EpubLayoutStrings = {
     finish: "Finitions",
     finishChoices: { headings: "Titres", figures: "Chiffres", rhythm: "Rythme" },
     finishTips: {
-      headings: "Les lignes d'un titre ont des longueurs voisines, sans mot isolé sur la dernière, et aucun mot d'un titre n'est coupé",
-      figures: "Des chiffres elzéviriens, qui montent et descendent comme les minuscules et se fondent dans le texte, quand la police en possède",
-      rhythm: "Les espaces valent un nombre entier de lignes : une ligne entre deux paragraphes espacés et autour d'une citation, d'une liste, d'un tableau ou d'une figure ; deux lignes avant un titre dans le texte, une après"
+      headings: "Les lignes d'un titre ont des longueurs voisines, sans mot isolé sur la dernière, et aucun mot d'un titre n'est coupé.",
+      figures: "Des chiffres elzéviriens, qui montent et descendent comme les minuscules et se fondent dans le texte, quand la police en possède. Les tableaux gardent des chiffres alignés.",
+      rhythm: "Les espaces valent un nombre entier de lignes : une ligne entre deux paragraphes espacés et autour d'une citation, d'une liste, d'un tableau ou d'une figure ; deux lignes avant un titre dans le texte, une après."
     },
 
-    coloursLabel: "Page et texte",
+    coloursLabel: "Couleurs",
     colours: { paper: "Papier", cream: "Crème", peach: "Pêche", grey: "Gris", night: "Nuit", warmNight: "Nuit chaude" },
     colourTips: {
       paper: "Un blanc cassé chaud et un texte presque noir : moins éblouissant que le blanc pur, comme le conseillent les guides de lisibilité (British Dyslexia Association).",
@@ -234,10 +252,23 @@ var EpubLayoutStrings = {
       many: "ZotEpub lui a rendu {n} polices que le lecteur de Zotero ne trouvait pas."
     },
 
+    more: "Autres réglages…",
+    moreTip: "Taille des lettres, césure, finitions et polices des livres : dans les paramètres de Zotero, pour tous les livres",
+    pane: {
+      intro: "Ces réglages sont les mêmes pour tous les livres. Ceux qu'on change en lisant (police, interligne, alignement, paragraphes, marges et couleurs) se trouvent dans le panneau « Aa » du lecteur.",
+      sizeHelp: "« Égalisée » : toutes les polices sont affichées avec la même hauteur de minuscules, pour que changer de police ne change pas la taille apparente du texte. « Naturelle » : chaque police garde sa taille propre. Sans effet tant qu'aucune police n'est choisie dans le panneau du lecteur.",
+      hyphensHelp: "Coupure des mots en fin de ligne. « Sans » : aucune ; c'est le réglage de Zotero lui-même. « Normale » : celle de Zotero. « Limitée » : aucun mot de moins de six lettres n'est coupé, et il reste au moins trois lettres de chaque côté de la coupure.",
+      repairTitle: "Polices des livres",
+      repair: "Rendre aux livres les polices que le lecteur ne trouve pas",
+      repairHelp: "Certains livres déclarent leurs polices dans chacune de leurs pages : le lecteur de Zotero ne retrouve alors pas leurs fichiers, et dessine le texte avec une police de remplacement. ZotEpub retrouve ces fichiers dans le livre et rend les polices à la page. Le fichier EPUB n'est pas modifié."
+    },
+
     unsupported: "ZotEpub ne peut pas fonctionner avec cette version de Zotero : il manque à son lecteur {what}.",
     lacking: "ZotEpub : il manque au lecteur de cette version de Zotero {what}. Ce qui en dépend est laissé de côté pour ce livre.",
     leftAlone: "ZotEpub : la même erreur est revenue {n} fois dans un lecteur. Son livre est laissé tel quel jusqu'à sa prochaine ouverture.",
-    themesUnknown: "ZotEpub : le lecteur de Zotero garde ses thèmes sous une forme que cette version ne connaît pas. Rien n'y a été ajouté."
+    themesUnknown: "ZotEpub : le lecteur de Zotero garde ses thèmes sous une forme que cette version ne connaît pas. Rien n'y a été ajouté.",
+    noPane: "ZotEpub : il manque à cette version de Zotero {what}. La taille des lettres, la césure, les finitions et la réparation des polices ne peuvent être changées que dans l'éditeur de configuration de Zotero.",
+    noLink: "ZotEpub : il manque à cette version de Zotero {what}. Le panneau du lecteur n'a pas de lien vers la page de l'extension dans les paramètres de Zotero ; la page elle-même existe."
   }
 };
 

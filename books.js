@@ -6,7 +6,9 @@
 // plugin.js keeps that line in one of Zotero's preferences (see prefs.js),
 // reads it with parse() and writes it with serialize(). What the settings
 // themselves are is the business of layout.js: parse() is handed the means
-// to check them.
+// to check them, and to leave out those that no book has of its own (the
+// COMMON ones of layout.js, which a line written by an earlier version
+// still holds for each book).
 var EpubLayoutBooks = {
   // How many books are remembered: past that, those whose settings were
   // changed longest ago are let go.

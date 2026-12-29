@@ -88,7 +88,7 @@ FONT_FILES = (
 FONT_SUFFIXES = (".woff2", ".ttf")
 # Where the versions are published. The manifest must send Zotero there for
 # updates.json, and updates.json sends it there for the package itself.
-RELEASES = "https://github.com/theochass/ZotEpub/releases"
+RELEASES = "https://github.com/theogonie/ZotEpub/releases"
 
 
 def stop(message):

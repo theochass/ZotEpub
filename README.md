@@ -20,7 +20,7 @@ Elle rend aussi leurs polices aux [livres que le lecteur de Zotero affiche avec 
 
 Il faut Zotero 10 ou Zotero 11.
 
-1. Télécharger le fichier `.xpi` de la dernière version depuis la page [Releases](https://github.com/theochass/ZotEpub/releases) du dépôt, ou le construire : `python3 scripts/build.py` l'écrit dans `dist/`.
+1. Télécharger le fichier `.xpi` de la dernière version depuis la page [Releases](https://github.com/theogonie/ZotEpub/releases) du dépôt, ou le construire : `python3 scripts/build.py` l'écrit dans `dist/`.
 2. Dans Zotero : **Outils → Extensions**, roue dentée, **Install Plugin From File…**, puis choisir le fichier.
 
 Tant qu'aucun réglage n'est modifié, l'extension ne change rien au lecteur.
